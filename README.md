@@ -1,0 +1,209 @@
+# NovaOS Player
+
+A Nova-Video-Player-style media browser for LG webOS TVs: poster wall, movie/series
+grouping, TMDB metadata, season/episode navigation and a remote-friendly player.
+
+Built as a plain web app (React + TypeScript + Vite) with spatial navigation, so it
+packages into a `.ipk` and runs on the TV, but also runs in a desktop browser with
+hot reload while you develop.
+
+---
+
+## 1. What works today
+
+| Area | Status |
+| --- | --- |
+| Poster wall, shelves, focus/scale animation | ✅ |
+| Movie details: backdrop, logo, cast, runtime, certification, multiple versions | ✅ |
+| Series details: seasons, episode list with stills, resume, "play next unwatched" | ✅ |
+| Grouping by type / genre / decade, sorting, unwatched + resolution filters | ✅ |
+| Search across the whole library | ✅ |
+| Filename parser (title, year, SxxExx, 1x02, `104`, tech flags) | ✅ |
+| TMDB scraping with request batching, throttling and caching | ✅ |
+| Jellyfin / Emby source (metadata + artwork come from the server) | ✅ |
+| DLNA / UPnP source (ContentDirectory browse) | ✅ |
+| USB source via Luna media indexer | ⚠️ best-effort, see below |
+| Resume, watched state, progress written back to Jellyfin | ✅ |
+| Audio/subtitle track switching | ⚠️ depends on what the TV exposes |
+
+---
+
+## 2. The one constraint that shapes everything
+
+**A webOS web app cannot speak SMB or NFS.** There is no socket API, so the Windows
+share that Nova reads on Android TV is simply unreachable from JavaScript.
+
+Practical consequences:
+
+- **Jellyfin/Emby is the best experience.** It is a plain HTTP REST API, it already
+  scraped your metadata, it sends permissive CORS headers, and it can transcode when
+  the TV cannot decode a file.
+- **DLNA works** for browsing and direct playback, but many DLNA servers send no CORS
+  headers. If the connection test fails with a network error while the URL is
+  correct in a normal browser, CORS is the reason.
+- **USB is the weak spot.** Retail firmware restricts `com.webos.service.mediaindexer`
+  to LG's own apps. The adapter tries it and tells you plainly if the TV refuses.
+  If you need USB content, the reliable route is to share the drive from a PC/NAS
+  over DLNA or Jellyfin.
+
+If you currently have files on a NAS/PC share, installing Jellyfin on that machine and
+pointing it at the same folders is by far the shortest path to a Nova-like experience.
+
+---
+
+## 3. Getting started
+
+### Prerequisites
+
+- Node.js 18+
+- A TMDB API key (free): https://www.themoviedb.org/settings/api — "API Key (v3 auth)"
+
+### Install and run in a browser
+
+```bash
+npm install
+npm run icons     # generates the webOS launcher icons
+npm run dev       # http://localhost:5173
+```
+
+Use the arrow keys and Enter as a stand-in for the remote; Backspace acts as Back.
+
+> **Note on this workspace path:** the folder name contains `&`, which breaks npm's
+> Windows `.bin` shims and `npx`. If `npm run dev` fails, call the tools directly:
+> `node node_modules/vite/bin/vite.js`. Moving the project to a path without `&`
+> makes the normal scripts work.
+
+### Configure
+
+Open **Settings** in the app and:
+
+1. Paste your **TMDB API key** and pick a language.
+2. **Add source** → Jellyfin / DLNA / USB, fill in the fields, press **Test connection**.
+3. Press **Scan library**.
+
+Scanning streams results, so posters start appearing before it finishes. Metadata
+fetching runs afterwards and is grouped per title, so a 12-episode season costs one
+series lookup rather than twelve.
+
+For development you can pre-seed the key with a `.env` file:
+
+```
+VITE_TMDB_API_KEY=your_key_here
+```
+
+---
+
+## 4. Putting it on the TV
+
+### 4.1 Enable Developer Mode on the TV
+
+1. Create an account at https://developer.lge.com.
+2. On the TV, open **LG Content Store** and install the **Developer Mode** app.
+3. Launch it, sign in with that account, toggle **Dev Mode Status** to on. The TV reboots.
+4. Launch Developer Mode again and turn on **Key Server**. Note the 6-character
+   passphrase shown bottom-left, and the TV's IP address.
+
+> Dev Mode expires. Press **EXTEND** in the app periodically, or your sideloaded apps
+> get uninstalled.
+
+### 4.2 Install the CLI on your PC
+
+```bash
+npm install -g @webos-tools/cli
+```
+
+(The older `@webosose/ares-cli` also works.)
+
+### 4.3 Pair the TV
+
+```bash
+ares-setup-device
+# choose "add"
+#   Device Name:  tv
+#   IP address:   <your TV's IP>
+#   Port:         9922
+#   ssh user:     prisoner
+#   (leave the password empty)
+
+ares-novacom --device tv --getkey     # enter the passphrase from the TV
+ares-device --system-info --device tv # should print modelName / sdkVersion
+```
+
+### 4.4 Build, package, install
+
+```bash
+npm run webos:deploy
+```
+
+That runs the build, packages `dist/` into `out/com.novaos.player_0.1.0_all.ipk`,
+installs it and launches it. Individual steps are also available:
+
+```bash
+npm run build
+npm run webos:package
+npm run webos:install
+npm run webos:launch
+npm run webos:inspect   # remote Chrome DevTools against the TV
+```
+
+`public/appinfo.json` is copied to the package root by Vite, so app metadata and
+icons live alongside the source.
+
+---
+
+## 5. Remote control map
+
+| Key | Library screens | Player |
+| --- | --- | --- |
+| Arrows | Move focus | Left/Right seek, any key shows the OSD |
+| OK | Open / activate | Play / pause |
+| Back | Up one level (exits the app at Home) | Save position and leave |
+| ▶ / ⏸ / ⏹ | – | Play / pause / stop |
+| ⏪ / ⏩ | – | Seek |
+| 🟡 Yellow | – | Audio & subtitle tracks |
+
+Seeks are accumulated while you hold the key and committed 600 ms after you stop, so
+jumping a few minutes is one gesture rather than a dozen reloads.
+
+---
+
+## 6. How it is put together
+
+```
+src/
+  platform/      webOS bridge (Luna/PalmServiceBridge), remote key codes
+  sources/       pluggable backends: jellyfin.ts, dlna.ts, usb.ts + registry
+  metadata/      filename.ts (Nova-style parser), tmdb.ts (search + details)
+  library/       db.ts (IndexedDB), indexer.ts (scan→parse→scrape), store.ts,
+                 grouping.ts (pure selectors for every grid/shelf), settings.ts
+  components/    Poster, Shelf/Grid, Sidebar, focusable UI primitives
+  screens/       Home, Library, Details, Player, Search, Settings
+```
+
+**Adding a source** means implementing `MediaSourceAdapter` in `src/sources/types.ts`
+(a `test()`, an async-generator `scan()` and `resolvePlaybackUrl()`) and registering it
+in `src/sources/registry.ts`. Nothing else needs to change.
+
+A few decisions worth knowing about:
+
+- **Spatial navigation over Enact/Sandstone.** Sandstone's widgets fight against a
+  custom poster wall. `@noriginmedia/norigin-spatial-navigation` gives 5-way focus
+  handling with full freedom over the markup.
+- **The nav rail never changes the geometry of its items.** Spatial navigation
+  compares bounding boxes; an expanding sidebar that overlaps the content makes
+  "right" look like "left" and traps focus. Only the decoration expands.
+- **The grid renders in pages of 80.** Mounting a few thousand focusable nodes makes
+  a TV SoC crawl; more are added as focus approaches the end.
+- **No ES2020+ built-ins.** webOS 4.5/5.0 ship Chromium 68, so `matchAll`,
+  `Object.fromEntries`, `flatMap` and `Array.at` are deliberately avoided and the
+  build targets `chrome68`.
+
+---
+
+## 7. Ideas for the next iterations
+
+- External `.srt` sidecar loading (fetch, convert to VTT, attach as a `<track>`)
+- Trakt / Jellyfin two-way watched-state sync
+- Manual "identify / fix match" dialog when the scraper guesses wrong
+- Collections shelf driven by TMDB recommendations
+- A tiny Node relay for SMB shares and CORS-less DLNA servers, if USB stays blocked

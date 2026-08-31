@@ -1,0 +1,22 @@
+{
+  "id": "com.novaos.player",
+  "title": "NovaOS Player",
+  "main": "index.html",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "type": "web",
+  "vendor": "Self-hosted",
+  "version": "0.1.0",
+  "appDescription": "Poster-wall media player for your own library",
+  "resolution": "1920x1080",
+  "iconColor": "#0d1117",
+  "bgColor": "#0d1117",
+  "splashColor": "#0d1117",
+  "disableBackHistoryAPI": true,
+  "handlesRelaunch": true,
+  "requiredMemory": 180,
+  "enablePigScreenSaver": false,
+  "accessibility": {
+    "supportsAudioGuidance": false
+  }
+}

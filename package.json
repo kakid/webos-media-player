@@ -1,0 +1,37 @@
+{
+  "name": "novaos",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Nova-style media player for LG webOS TV",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "icons": "node scripts/gen-icons.mjs",
+    "webos:package": "npm run build && ares-package dist -o out",
+    "webos:install": "ares-install -d tv out/com.novaos.player_0.1.0_all.ipk",
+    "webos:launch": "ares-launch -d tv com.novaos.player",
+    "webos:inspect": "ares-inspect -d tv -a com.novaos.player --open",
+    "webos:deploy": "npm run webos:package && npm run webos:install && npm run webos:launch",
+    "typecheck": "tsc -b --noEmit"
+  },
+  "dependencies": {
+    "@noriginmedia/norigin-spatial-navigation": "^2.2.0",
+    "idb": "^8.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.26.2",
+    "zustand": "^4.5.5"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.2",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.9"
+  },
+  "allowScripts": {
+    "esbuild@0.21.5": true
+  }
+}
