@@ -124,28 +124,11 @@ function extractTech(name: string): TechFlags {
   tech.releaseGroup = name.match(GROUP)?.[1];
 
   // Drop undefined keys so records stay compact in IndexedDB.
-  const compact: Record<string, string> = {};
-  for (const [key, value] of Object.entries(tech)) {
-    if (value !== undefined) compact[key] = value;
-  }
-  return compact as TechFlags;
-}
-
-/** `String.prototype.matchAll` is not available on older webOS Chromium. */
-function matchAll(pattern: RegExp, input: string): RegExpExecArray[] {
-  const regex = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
-  const matches: RegExpExecArray[] = [];
-  let match = regex.exec(input);
-  while (match !== null) {
-    matches.push(match);
-    if (match.index === regex.lastIndex) regex.lastIndex += 1;
-    match = regex.exec(input);
-  }
-  return matches;
+  return Object.fromEntries(Object.entries(tech).filter(([, v]) => v !== undefined)) as TechFlags;
 }
 
 function extractYear(name: string): { year?: number; withoutYear: string } {
-  const matches = matchAll(YEAR, name);
+  const matches = [...name.matchAll(YEAR)];
   if (matches.length === 0) return { withoutYear: name };
 
   // Prefer the last plausible year: "2012 2009" → 2009 is usually the release.
@@ -213,9 +196,11 @@ export function parseFileName(path: string): ParsedName {
 
     let title = cleanTitle(cutAtFirstNoise(match.groups.title ?? ''));
     if (title.length < 2) title = titleFromFolders(path) ?? title;
+    // Noise stripping can empty a title that was only a release tag ("MULTi").
+    if (title.length < 2) title = normalise(match.groups.title ?? '');
 
     const extraEpisodes = extra
-      ? matchAll(/[eExX](\d{1,3})/g, extra).map((m) => Number(m[1]))
+      ? [...extra.matchAll(/[eExX](\d{1,3})/g)].map((m) => Number(m[1]))
       : undefined;
 
     return {
@@ -235,6 +220,7 @@ export function parseFileName(path: string): ParsedName {
   if (title.length < 2 || /^\d+$/.test(title)) {
     title = titleFromFolders(path) ?? title;
   }
+  if (title.length < 2) title = normalise(headline.withoutYear) || normalise(stem);
   const part = stem.match(PART)?.[1];
 
   return {

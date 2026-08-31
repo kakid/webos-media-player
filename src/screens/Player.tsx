@@ -5,7 +5,7 @@ import {
   setFocus,
   useFocusable,
 } from '@noriginmedia/norigin-spatial-navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button, Option } from '../components/ui';
 import { useLibrary } from '../library/store';
@@ -57,8 +57,8 @@ export function Player() {
   const [panel, setPanel] = useState<'none' | 'tracks'>('none');
   const [pendingSeek, setPendingSeek] = useState<number | null>(null);
 
-  const hideTimer = useRef<number>();
-  const seekTimer = useRef<number>();
+  const hideTimer = useRef<number | undefined>(undefined);
+  const seekTimer = useRef<number | undefined>(undefined);
   const lastSave = useRef(0);
 
   const upNext = useMemo(() => {
@@ -368,7 +368,7 @@ function TrackPanel({
   videoRef,
   onClose,
 }: {
-  videoRef: React.RefObject<HTMLVideoElement>;
+  videoRef: RefObject<HTMLVideoElement | null>;
   onClose: () => void;
 }) {
   const { ref, focusKey } = useFocusable({ focusKey: 'TRACK_PANEL', trackChildren: true, focusable: false });

@@ -55,7 +55,7 @@ pointing it at the same folders is by far the shortest path to a Nova-like exper
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 20.19+ or 22.12+ (required by Vite 7)
 - A TMDB API key (free): https://www.themoviedb.org/settings/api — "API Key (v3 auth)"
 
 ### Install and run in a browser
@@ -187,16 +187,33 @@ in `src/sources/registry.ts`. Nothing else needs to change.
 A few decisions worth knowing about:
 
 - **Spatial navigation over Enact/Sandstone.** Sandstone's widgets fight against a
-  custom poster wall. `@noriginmedia/norigin-spatial-navigation` gives 5-way focus
-  handling with full freedom over the markup.
+  custom poster wall. `@noriginmedia/norigin-spatial-navigation` v3 gives 5-way focus
+  handling with full freedom over the markup, and is wired up through the
+  `layoutAdapter` API so shelf scrolling never desynchronises focus geometry.
 - **The nav rail never changes the geometry of its items.** Spatial navigation
   compares bounding boxes; an expanding sidebar that overlaps the content makes
   "right" look like "left" and traps focus. Only the decoration expands.
 - **The grid renders in pages of 80.** Mounting a few thousand focusable nodes makes
   a TV SoC crawl; more are added as focus approaches the end.
-- **No ES2020+ built-ins.** webOS 4.5/5.0 ship Chromium 68, so `matchAll`,
-  `Object.fromEntries`, `flatMap` and `Array.at` are deliberately avoided and the
-  build targets `chrome68`.
+- **No ES2020+ built-ins.** The build targets `chrome87`, matching webOS 22 — the
+  oldest platform this project supports. `Array.prototype.at` needs Chromium 92, so
+  it stays off-limits; everything else up to ES2021 is fair game.
+
+LG maps platform versions to engines as follows, so adjust `build.target` in
+[vite.config.ts](vite.config.ts) if you need to reach older sets:
+
+| webOS TV | Year | Chromium |
+| --- | --- | --- |
+| 26 | 2026 | 132 |
+| 25 | 2025 | 120 |
+| 24 | 2024 | 108 |
+| 23 | 2023 | 94 |
+| 22 | 2022 | 87 ← current target |
+| 6.x | 2021 | 79 |
+| 5.x | 2020 | 68 |
+| 4.x | 2018–19 | 53 |
+
+Check yours under **Settings → General → TV Information → webOS TV version**.
 
 ---
 

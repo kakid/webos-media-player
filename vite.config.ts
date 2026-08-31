@@ -7,8 +7,9 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   build: {
-    // webOS 4.5/5.0 ship Chromium 68; 6.0 ships 79. Target the oldest we support.
-    target: 'chrome68',
+    // webOS 22 ships Chromium 87, which is the oldest platform we target.
+    // Note: Array.prototype.at needs Chromium 92, so it stays off-limits.
+    target: 'chrome87',
     outDir: 'dist',
     assetsDir: 'assets',
     sourcemap: true,

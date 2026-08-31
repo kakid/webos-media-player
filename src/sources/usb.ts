@@ -52,10 +52,7 @@ export class UsbAdapter implements MediaSourceAdapter {
       'luna://com.webos.service.pdm/getAttachedStorageDeviceList',
     );
     // The payload shape differs between webOS versions.
-    if (result.storageDeviceList) return result.storageDeviceList;
-    const devices: PdmDevice[] = [];
-    for (const info of result.deviceListInfo ?? []) devices.push(...(info.storageDeviceList ?? []));
-    return devices;
+    return result.storageDeviceList ?? result.deviceListInfo?.flatMap((d) => d.storageDeviceList ?? []) ?? [];
   }
 
   private async listIndexerDevices(): Promise<IndexerDevice[]> {
@@ -63,17 +60,14 @@ export class UsbAdapter implements MediaSourceAdapter {
       'luna://com.webos.service.mediaindexer/getDeviceList',
       { subscribe: false },
     );
-    const devices: IndexerDevice[] = [];
-    for (const plugin of result.pluginList ?? []) devices.push(...(plugin.deviceList ?? []));
-    return devices.filter((d) => d.available !== false);
+    return (result.pluginList ?? []).flatMap((p) => p.deviceList ?? []).filter((d) => d.available !== false);
   }
 
   async test(): Promise<string> {
     if (!isWebOS()) throw new Error('USB scanning only works when running on the TV');
 
     const drives = await this.listDrives().catch(() => [] as PdmDevice[]);
-    let mounted = 0;
-    for (const drive of drives) mounted += drive.storageDriveList?.length ?? 0;
+    const mounted = drives.flatMap((d) => d.storageDriveList ?? []).length;
 
     try {
       const devices = await this.listIndexerDevices();

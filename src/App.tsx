@@ -1,4 +1,9 @@
-import { doesFocusableExist, init, setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import {
+  doesFocusableExist,
+  GetBoundingClientRectAdapter,
+  init,
+  setFocus,
+} from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect } from 'react';
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
@@ -14,8 +19,8 @@ import { RemoteKey } from './platform/keys';
 import { closeApp } from './platform/webos';
 
 init({
-  // Layouts change constantly as shelves scroll, so measure on demand.
-  useGetBoundingClientRect: true,
+  // Shelves scroll constantly, so layouts must be measured on demand.
+  layoutAdapter: GetBoundingClientRectAdapter,
   shouldFocusDOMNode: true,
   throttle: 60,
 });
