@@ -873,6 +873,63 @@ select {
   width: 0;
 }
 
+.panel--wide {
+  width: 680px;
+}
+
+/* Candidate rows in the "fix match" panel */
+.match {
+  display: flex;
+  gap: 16px;
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 3px solid transparent;
+  transition: background 140ms var(--ease);
+}
+
+.match--current {
+  background: var(--accent-soft);
+}
+
+.match--focused {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.match__poster {
+  flex: 0 0 78px;
+  width: 78px;
+  height: 117px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: #1c2330;
+}
+
+.match__body {
+  min-width: 0;
+}
+
+.match__title {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.match__meta {
+  font-size: 15px;
+  color: var(--text-faint);
+  margin-bottom: 6px;
+}
+
+.match__overview {
+  font-size: 16px;
+  color: var(--text-dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .panel__title {
   font-size: 28px;
   font-weight: 700;
@@ -916,10 +973,293 @@ select {
   color: #fff;
 }
 
-/* ---------- Settings ---------- */
+/* ---------- Settings ----------
+   Master/detail: a fixed category rail on the left, an independently
+   scrolling detail pane on the right. Keeps any single view short enough
+   to cross with a handful of D-pad presses. */
 
 .settings {
-  max-width: 1180px;
+  display: flex;
+  align-items: stretch;
+}
+
+.settings__nav {
+  flex: 0 0 360px;
+  width: 360px;
+  height: 100%;
+  padding: 44px 20px 40px 40px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.settings__nav::-webkit-scrollbar,
+.settings__pane::-webkit-scrollbar {
+  width: 0;
+}
+
+.settings__title {
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  margin-bottom: 24px;
+  padding-left: 18px;
+}
+
+.catitem {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 3px solid transparent;
+  color: var(--text-dim);
+  transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+
+.catitem__icon {
+  flex: 0 0 34px;
+  font-size: 26px;
+  text-align: center;
+}
+
+.catitem__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.catitem__label {
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.catitem__hint {
+  font-size: 15px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.catitem--active {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.catitem--focused {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.catitem--focused .catitem__hint {
+  color: var(--text-dim);
+}
+
+.settings__pane {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  padding: 48px 48px 90px;
+  scroll-behavior: smooth;
+}
+
+.pane__head {
+  margin-bottom: 34px;
+}
+
+.pane__title {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.pane__hint {
+  color: var(--text-dim);
+  font-size: 18px;
+  margin-top: 6px;
+  max-width: 760px;
+}
+
+.group {
+  margin-bottom: 40px;
+  max-width: 860px;
+}
+
+.group__title {
+  font-size: 16px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+  color: var(--text-faint);
+  margin-bottom: 10px;
+}
+
+.group__hint {
+  color: var(--text-dim);
+  font-size: 17px;
+  margin-bottom: 16px;
+  max-width: 720px;
+}
+
+/* Key/value rows (About) */
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--line);
+  font-size: 18px;
+}
+
+.kv > span:last-child {
+  color: var(--text-dim);
+}
+
+/* Library counters */
+.stats {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 34px;
+}
+
+.stat {
+  flex: 1 1 150px;
+  padding: 20px 22px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.stat__value {
+  display: block;
+  font-size: 34px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat__value--small {
+  font-size: 24px;
+}
+
+.stat__label {
+  display: block;
+  margin-top: 4px;
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 1.1px;
+  color: var(--text-faint);
+}
+
+.badge {
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-faint);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.badge--on {
+  color: var(--ok);
+  background: rgba(55, 214, 122, 0.14);
+}
+
+.card--off {
+  opacity: 0.6;
+}
+
+.meter {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+  transition: width 240ms var(--ease);
+}
+
+.meter__fill--pulse {
+  animation: meter-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes meter-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Switch rows */
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 3px solid transparent;
+  margin-bottom: 8px;
+  transition: background 140ms var(--ease);
+}
+
+.toggle--focused {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.toggle__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.toggle__label {
+  font-size: 20px;
+}
+
+.toggle__hint {
+  font-size: 16px;
+  color: var(--text-faint);
+}
+
+.switch {
+  flex: 0 0 66px;
+  width: 66px;
+  height: 34px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  padding: 4px;
+  transition: background 160ms var(--ease);
+}
+
+.switch > i {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 160ms var(--ease);
+}
+
+.switch--on {
+  background: var(--accent);
+}
+
+.switch--on > i {
+  transform: translateX(32px);
 }
 
 .field {
@@ -931,6 +1271,13 @@ select {
   font-size: 17px;
   color: var(--text-dim);
   margin-bottom: 8px;
+}
+
+.field__hint {
+  display: block;
+  margin-top: 8px;
+  font-size: 16px;
+  color: var(--text-faint);
 }
 
 .field__input {

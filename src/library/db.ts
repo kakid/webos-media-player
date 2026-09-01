@@ -101,6 +101,22 @@ export async function videosBySource(sourceId: string): Promise<VideoRecord[]> {
   return (await db()).getAllFromIndex('videos', 'bySource', sourceId);
 }
 
+export async function videosByMovie(movieId: string): Promise<VideoRecord[]> {
+  return (await db()).getAllFromIndex('videos', 'byMovie', movieId);
+}
+
+export async function videosBySeries(seriesId: string): Promise<VideoRecord[]> {
+  return (await db()).getAllFromIndex('videos', 'bySeries', seriesId);
+}
+
+export async function deleteMovie(id: string): Promise<void> {
+  (await db()).delete('movies', id);
+}
+
+export async function deleteSeries(id: string): Promise<void> {
+  (await db()).delete('series', id);
+}
+
 /** Removes everything belonging to a source that a rescan no longer reports. */
 export async function pruneSource(sourceId: string, keepIds: Set<string>): Promise<number> {
   const database = await db();

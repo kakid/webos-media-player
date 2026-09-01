@@ -46,7 +46,7 @@ const NOISE = new RegExp(
     '\\b(french|english|spanish|german|italian|japanese|korean|russian|dutch|nordic|latino)\\b',
     '\\b(complete|integrale|integral|coffret)\\b',
     '\\b(amzn|nf|dsnp|hmax|atvp|hulu|pcok|stan|itunes|ithd)\\b',
-    '\\b(www\\.[\\w.-]+|[\\w-]+\\.(?:com|net|org|to|tv|me|cc|xyz|info|se|nu))\\b',
+    '\\b(www\\.[\\w.-]+)\\b',
   ].join('|'),
   'gi',
 );
@@ -71,18 +71,27 @@ const BARE_NUMBER_PATTERN = EPISODE_PATTERNS.length - 1;
 
 const YEAR = /(?:^|[^\d])((?:19|20)\d{2})(?:[^\d]|$)/g;
 const PART = /\b(?:part|pt|cd|disc|disk)[\s._-]*(\d{1,2})\b/i;
-const GROUP = /-\s*([A-Za-z0-9_]{2,20})$/;
+// Scene groups attach with no space: "...x265-Ash61". "Men In Black- International" is a subtitle.
+const GROUP = /-([A-Za-z0-9_]{2,20})$/;
+// Collection folders often prefix an ordering number: "01.Harry Potter...".
+const INDEX_PREFIX = /^\d{1,2}[.\-_)\s]\s*/;
 
 /** Folder names that tell us nothing about the content. */
 const GENERIC_FOLDERS =
   /^(video_ts|bdmv|stream|movies?|films?|series?|tv|tvshows?|shows?|media|downloads?|complete|season[\s._-]*\d+|saison[\s._-]*\d+|s\d{1,2}|disc\s*\d+|extras?|sample)$/i;
 
-function normalise(raw: string): string {
-  return raw
-    .replace(/[._]+/g, ' ')
+/** "The.Matrix.1999" uses dots as separators; "Alibi.com" and "U.N.C.L.E" do not. */
+function dotsAreSeparators(raw: string): boolean {
+  if (/\s/.test(raw)) return false;
+  return (raw.match(/\./g) ?? []).length >= 2;
+}
+
+function normalise(raw: string, dotted = dotsAreSeparators(raw)): string {
+  const spaced = dotted ? raw.replace(/[._]+/g, ' ') : raw.replace(/_+/g, ' ');
+  return spaced
     .replace(/\s*[-–]\s*$/, '')
     .replace(/\s{2,}/g, ' ')
-    .replace(/^[\s\-–(\[]+|[\s\-–)\]]+$/g, '')
+    .replace(/^[\s\-–(\[]+|[\s.\-–)\]]+$/g, '')
     .trim();
 }
 
@@ -127,9 +136,16 @@ function extractTech(name: string): TechFlags {
   return Object.fromEntries(Object.entries(tech).filter(([, v]) => v !== undefined)) as TechFlags;
 }
 
-function extractYear(name: string): { year?: number; withoutYear: string } {
+function extractYear(name: string): {
+  year?: number;
+  withoutYear: string;
+  /** The year was wrapped in brackets, e.g. "Dune (2021)". */
+  bracketed: boolean;
+  /** Nothing meaningful follows the year. */
+  trailing: boolean;
+} {
   const matches = [...name.matchAll(YEAR)];
-  if (matches.length === 0) return { withoutYear: name };
+  if (matches.length === 0) return { withoutYear: name, bracketed: false, trailing: false };
 
   // Prefer the last plausible year: "2012 2009" → 2009 is usually the release.
   const now = new Date().getFullYear() + 2;
@@ -137,21 +153,29 @@ function extractYear(name: string): { year?: number; withoutYear: string } {
     const y = Number(m[1]);
     return y >= 1900 && y <= now;
   });
-  if (usable.length === 0) return { withoutYear: name };
+  if (usable.length === 0) return { withoutYear: name, bracketed: false, trailing: false };
 
   const chosen = usable[usable.length - 1];
   const year = Number(chosen[1]);
   const index = chosen.index! + chosen[0].indexOf(chosen[1]);
-  const withoutYear = name.slice(0, index) + ' ' + name.slice(index + 4);
-  return { year, withoutYear };
+  // Splice the year out without inserting a space, which would otherwise make a
+  // dot-separated release name look space-separated further down.
+  const withoutYear = name.slice(0, index) + name.slice(index + 4);
+
+  return {
+    year,
+    withoutYear,
+    bracketed: name[index - 1] === '(' || name[index - 1] === '[',
+    trailing: /^[\s.\-_)\]]*$/.test(name.slice(index + 4)),
+  };
 }
 
-function cleanTitle(raw: string): string {
+function cleanTitle(raw: string, dotted?: boolean): string {
   let value = raw.replace(NOISE, ' ');
   value = value.replace(/\[[^\]]*\]/g, ' ').replace(/\([^)]*\)/g, ' ');
-  value = value.replace(/-\s*[A-Za-z0-9_]{2,20}\s*$/, ' ');
-  value = normalise(value);
-  return value;
+  value = value.replace(GROUP, ' ');
+  value = normalise(value, dotted ?? dotsAreSeparators(value));
+  return value.replace(INDEX_PREFIX, '');
 }
 
 function seasonFromPath(path: string): number | undefined {
@@ -179,6 +203,8 @@ export function parseFileName(path: string): ParsedName {
   const fileName = path.split(/[\\/]/).pop() ?? path;
   const stem = fileName.replace(/\.[A-Za-z0-9]{2,4}$/, '');
   const tech = extractTech(stem);
+  // Decided once from the whole stem: a fragment like "Breaking.Bad" cannot tell.
+  const dotted = dotsAreSeparators(stem);
 
   // Strip the release year up front: otherwise "The Matrix 1999" reads as S19E99.
   const { year: stemYear, withoutYear } = extractYear(stem);
@@ -194,10 +220,10 @@ export function parseFileName(path: string): ParsedName {
     const episodeNumber = Number(episode);
     if (!Number.isFinite(episodeNumber)) continue;
 
-    let title = cleanTitle(cutAtFirstNoise(match.groups.title ?? ''));
+    let title = cleanTitle(cutAtFirstNoise(match.groups.title ?? ''), dotted);
     if (title.length < 2) title = titleFromFolders(path) ?? title;
     // Noise stripping can empty a title that was only a release tag ("MULTi").
-    if (title.length < 2) title = normalise(match.groups.title ?? '');
+    if (title.length < 2) title = normalise(match.groups.title ?? '', dotted);
 
     const extraEpisodes = extra
       ? [...extra.matchAll(/[eExX](\d{1,3})/g)].map((m) => Number(m[1]))
@@ -215,18 +241,26 @@ export function parseFileName(path: string): ParsedName {
   }
 
   // No episode markers → treat as a movie.
-  const headline = extractYear(cutAtFirstNoise(stem));
-  let title = cleanTitle(headline.withoutYear);
-  if (title.length < 2 || /^\d+$/.test(title)) {
+  const headlineText = cutAtFirstNoise(stem);
+  const hasNoise = headlineText !== stem;
+  const headline = extractYear(headlineText);
+
+  // In a cleanly named library a trailing year belongs to the title
+  // ("1917", "Wonder Woman 1984") rather than marking the release.
+  const yearBelongsToTitle =
+    headline.year !== undefined && headline.trailing && !headline.bracketed && !hasNoise;
+
+  let title = cleanTitle(yearBelongsToTitle ? headlineText : headline.withoutYear, dotted);
+  if (title.length < 2 || (!yearBelongsToTitle && /^\d+$/.test(title))) {
     title = titleFromFolders(path) ?? title;
   }
-  if (title.length < 2) title = normalise(headline.withoutYear) || normalise(stem);
+  if (title.length < 2) title = normalise(headlineText, dotted) || normalise(stem, dotted);
   const part = stem.match(PART)?.[1];
 
   return {
     kind: 'movie',
-    title: titleCase(normalise(title)),
-    year: headline.year ?? stemYear,
+    title: titleCase(normalise(title, dotted)),
+    year: yearBelongsToTitle ? undefined : (headline.year ?? stemYear),
     partNumber: part ? Number(part) : undefined,
     tech,
   };

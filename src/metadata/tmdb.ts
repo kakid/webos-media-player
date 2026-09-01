@@ -159,6 +159,48 @@ function best(results: SearchResult[] | undefined, title: string, year?: number)
   return [...results].sort((a, b) => scoreCandidate(b, title, year) - scoreCandidate(a, title, year))[0];
 }
 
+/** A search hit shaped for the "fix match" picker. */
+export interface TmdbCandidate {
+  tmdbId: number;
+  title: string;
+  originalTitle?: string;
+  year?: number;
+  overview?: string;
+  posterUrl?: string;
+}
+
+function toCandidate(result: SearchResult): TmdbCandidate {
+  const date = result.release_date ?? result.first_air_date;
+  return {
+    tmdbId: result.id,
+    title: result.title ?? result.name ?? 'Unknown',
+    originalTitle: result.original_title ?? result.original_name,
+    year: date ? Number(date.slice(0, 4)) : undefined,
+    overview: result.overview,
+    posterUrl: posterUrl(result.poster_path, 'w185'),
+  };
+}
+
+/** Ranked candidates for a manual re-match, newest search first. */
+export async function searchCandidates(
+  kind: 'movie' | 'tv',
+  query: string,
+  year?: number,
+): Promise<TmdbCandidate[]> {
+  const path = kind === 'movie' ? '/search/movie' : '/search/tv';
+  const { results } = await get<{ results: SearchResult[] }>(path, {
+    query,
+    // TMDB only filters TV by first_air_date_year, and a wrong year hides the
+    // very title the user is trying to correct, so the year is only a ranking
+    // signal here.
+    include_adult: 'false',
+  });
+  return (results ?? [])
+    .sort((a, b) => scoreCandidate(b, query, year) - scoreCandidate(a, query, year))
+    .slice(0, 12)
+    .map(toCandidate);
+}
+
 interface MovieDetail extends SearchResult {
   runtime?: number;
   tagline?: string;

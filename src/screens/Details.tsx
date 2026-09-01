@@ -1,7 +1,8 @@
-import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
-import { useMemo, useState } from 'react';
+import { FocusContext, setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Chip, scrollIntoView } from '../components/ui';
+import { FixMatch } from '../components/FixMatch';
 import { useLibrary } from '../library/store';
 import { episodesOf, filesOfMovie, nextEpisode, pad, seasonNumbersOf } from '../library/grouping';
 import { formatRuntime, formatSize } from '../utils/format';
@@ -75,7 +76,16 @@ function MovieDetailsView({ movie }: { movie: MovieRecord }) {
   const primary = files[0];
   const progress = primary ? data.progress.get(primary.id) : undefined;
 
+  const [fixing, setFixing] = useState(false);
+
   const { ref, focusKey } = useFocusable({ focusKey: 'SCREEN', trackChildren: true, saveLastFocusedChild: true });
+
+  // The panel steals focus while open; hand it back when it closes.
+  useEffect(() => {
+    if (fixing) return;
+    const timer = window.setTimeout(() => setFocus('SCREEN'), 60);
+    return () => window.clearTimeout(timer);
+  }, [fixing]);
 
   const resumeAt = progress && !progress.finished && progress.positionMs > 30_000 ? progress.positionMs : 0;
 
@@ -133,6 +143,7 @@ function MovieDetailsView({ movie }: { movie: MovieRecord }) {
                 >
                   {progress?.finished ? '✓ Watched' : '○ Mark watched'}
                 </Button>
+                <Button onPress={() => setFixing(true)}>✎ Wrong movie?</Button>
                 <Button onPress={() => navigate(-1)}>← Back</Button>
               </div>
 
@@ -163,6 +174,19 @@ function MovieDetailsView({ movie }: { movie: MovieRecord }) {
 
           <CastRow cast={movie.cast} />
         </div>
+
+        {fixing && (
+          <FixMatch
+            record={movie}
+            kind="movie"
+            fileTitle={primary?.guessedTitle}
+            onClose={() => setFixing(false)}
+            onApplied={(id) => {
+              setFixing(false);
+              navigate(`/movie/${encodeURIComponent(id)}`, { replace: true });
+            }}
+          />
+        )}
       </div>
     </FocusContext.Provider>
   );
@@ -238,7 +262,15 @@ function SeriesDetailsView({ show }: { show: SeriesRecord }) {
   const episodes = useMemo(() => episodesOf(data, seriesId, activeSeason), [data, seriesId, activeSeason]);
   const next = useMemo(() => nextEpisode(data, seriesId), [data, seriesId]);
 
+  const [fixing, setFixing] = useState(false);
+
   const { ref, focusKey } = useFocusable({ focusKey: 'SCREEN', trackChildren: true, saveLastFocusedChild: true });
+
+  useEffect(() => {
+    if (fixing) return;
+    const timer = window.setTimeout(() => setFocus('SCREEN'), 60);
+    return () => window.clearTimeout(timer);
+  }, [fixing]);
 
   const seasonMeta = show.seasons.find((s) => s.number === activeSeason);
 
@@ -284,6 +316,7 @@ function SeriesDetailsView({ show }: { show: SeriesRecord }) {
                     ▶ Play S{pad(next.seasonNumber)}E{pad(next.episodeNumber)}
                   </Button>
                 )}
+                <Button onPress={() => setFixing(true)}>✎ Wrong show?</Button>
                 <Button onPress={() => navigate(-1)}>← Back</Button>
               </div>
 
@@ -326,6 +359,19 @@ function SeriesDetailsView({ show }: { show: SeriesRecord }) {
 
           <CastRow cast={show.cast} />
         </div>
+
+        {fixing && (
+          <FixMatch
+            record={show}
+            kind="tv"
+            fileTitle={episodes[0]?.guessedTitle}
+            onClose={() => setFixing(false)}
+            onApplied={(id) => {
+              setFixing(false);
+              navigate(`/series/${encodeURIComponent(id)}`, { replace: true });
+            }}
+          />
+        )}
       </div>
     </FocusContext.Provider>
   );

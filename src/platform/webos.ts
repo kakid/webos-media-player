@@ -118,6 +118,20 @@ export function getDeviceInfo(): DeviceInfo {
   }
 }
 
+/** This TV's LAN addresses, used to work out which subnet to search. */
+export async function getLocalIpAddresses(): Promise<string[]> {
+  if (!isWebOS()) return [];
+  try {
+    const status = await luna<{
+      wired?: { ipAddress?: string };
+      wifi?: { ipAddress?: string };
+    }>('luna://com.webos.service.connectionmanager/getStatus');
+    return [status.wired?.ipAddress, status.wifi?.ipAddress].filter((ip): ip is string => !!ip);
+  } catch {
+    return [];
+  }
+}
+
 /** Prevents the TV screensaver from kicking in during playback. */
 export async function keepScreenOn(enabled: boolean): Promise<void> {
   if (!isWebOS()) return;

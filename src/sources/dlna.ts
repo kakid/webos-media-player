@@ -1,23 +1,22 @@
 /**
  * DLNA / UPnP ContentDirectory adapter.
  *
- * SSDP discovery needs UDP multicast, which a web app cannot do, so the server's
- * description URL is entered manually in Settings (e.g. http://192.168.1.20:8200/rootDesc.xml).
+ * Finding the server is handled by ./dlnaDiscovery; this file only browses it.
  */
 
-import type { DiscoveredVideo, DlnaConfig, MediaSourceAdapter, ScanProgress } from './types';
+import type { DiscoveredVideo, DlnaConfig, DlnaFolderRef, MediaSourceAdapter, ScanProgress } from './types';
 import { isVideoFile } from '../metadata/filename';
+import { describeServer, fetchOrExplain, resolveDescriptionUrl } from './dlnaDiscovery';
 
 const CONTENT_DIRECTORY = 'urn:schemas-upnp-org:service:ContentDirectory:1';
 const PAGE_SIZE = 200;
 const MAX_DEPTH = 12;
 
-function resolveUrl(relative: string, base: string): string {
-  try {
-    return new URL(relative, base).toString();
-  } catch {
-    return relative;
-  }
+/** A container as shown in the folder picker. */
+export interface DlnaFolder {
+  id: string;
+  title: string;
+  childCount?: number;
 }
 
 /** "0:01:23.456" / "01:23:45" → milliseconds. */
@@ -33,6 +32,20 @@ function text(node: Element | null): string | undefined {
   return node?.textContent?.trim() || undefined;
 }
 
+/** DIDL mixes namespaces (dc:, upnp:), so match on local name only. */
+function tags(scope: Element | Document, localName: string): Element[] {
+  return Array.from(scope.getElementsByTagNameNS('*', localName));
+}
+
+function tag(scope: Element | Document, localName: string): Element | null {
+  return scope.getElementsByTagNameNS('*', localName)[0] ?? null;
+}
+
+/** ObjectIDs come from the server and may contain XML metacharacters. */
+function escapeXml(value: string): string {
+  return value.replace(/[<>&"']/g, (char) => `&#${char.charCodeAt(0)};`);
+}
+
 export class DlnaAdapter implements MediaSourceAdapter {
   private controlUrl?: string;
 
@@ -46,20 +59,12 @@ export class DlnaAdapter implements MediaSourceAdapter {
   private async discoverControlUrl(): Promise<string> {
     if (this.controlUrl) return this.controlUrl;
 
-    const response = await fetch(this.config.descriptionUrl);
-    if (!response.ok) throw new Error(`Device description returned ${response.status}`);
-    const xml = new DOMParser().parseFromString(await response.text(), 'text/xml');
+    const descriptionUrl = await resolveDescriptionUrl(this.config.descriptionUrl);
+    const server = await describeServer(descriptionUrl);
 
-    const services = Array.from(xml.getElementsByTagName('service'));
-    const service = services.find((s) => text(s.getElementsByTagName('serviceType')[0]) === CONTENT_DIRECTORY);
-    if (!service) throw new Error('Server does not expose a ContentDirectory service');
-
-    const control = text(service.getElementsByTagName('controlURL')[0]);
-    if (!control) throw new Error('ContentDirectory service has no controlURL');
-
-    const urlBase = text(xml.getElementsByTagName('URLBase')[0]) ?? this.config.descriptionUrl;
-    this.controlUrl = resolveUrl(control, urlBase);
-    this.config = { ...this.config, controlUrl: this.controlUrl };
+    this.controlUrl = server.controlUrl;
+    // Remember what we discovered so later scans skip the probe.
+    this.config = { ...this.config, descriptionUrl, controlUrl: this.controlUrl };
     this.onConfigChange?.(this.config);
     return this.controlUrl;
   }
@@ -74,7 +79,7 @@ export class DlnaAdapter implements MediaSourceAdapter {
       `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" ` +
       `s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">` +
       `<s:Body><u:Browse xmlns:u="${CONTENT_DIRECTORY}">` +
-      `<ObjectID>${objectId}</ObjectID>` +
+      `<ObjectID>${escapeXml(objectId)}</ObjectID>` +
       `<BrowseFlag>BrowseDirectChildren</BrowseFlag>` +
       `<Filter>*</Filter>` +
       `<StartingIndex>${startingIndex}</StartingIndex>` +
@@ -82,7 +87,7 @@ export class DlnaAdapter implements MediaSourceAdapter {
       `<SortCriteria></SortCriteria>` +
       `</u:Browse></s:Body></s:Envelope>`;
 
-    const response = await fetch(controlUrl, {
+    const response = await fetchOrExplain(controlUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'text/xml; charset="utf-8"',
@@ -105,15 +110,56 @@ export class DlnaAdapter implements MediaSourceAdapter {
 
   async test(): Promise<string> {
     await this.discoverControlUrl();
-    const { total } = await this.browse(this.config.rootObjectId ?? '0', 0);
-    return `ContentDirectory reachable, ${total} entries at the root`;
+    const roots = this.roots();
+    const { total } = await this.browse(roots[0].id, 0);
+    const where = this.config.folders?.length
+      ? `${this.config.folders.length} selected folder(s), ${total} entries in "${roots[0].path}"`
+      : `${total} entries at the root`;
+    return `ContentDirectory reachable, ${where}`;
+  }
+
+  /** The containers a scan starts from: the picked folders, or the whole server. */
+  private roots(): DlnaFolderRef[] {
+    const picked = this.config.folders ?? [];
+    return picked.length > 0 ? picked : [{ id: this.config.rootObjectId ?? '0', path: '' }];
+  }
+
+  /** Direct children of a container, for the folder picker. */
+  async listFolder(objectId: string): Promise<{ folders: DlnaFolder[]; videoCount: number }> {
+    const folders: DlnaFolder[] = [];
+    let videoCount = 0;
+    let startingIndex = 0;
+    let total = Infinity;
+
+    while (startingIndex < total) {
+      const page = await this.browse(objectId, startingIndex);
+      total = page.total || page.returned;
+
+      for (const container of tags(page.didl, 'container')) {
+        const id = container.getAttribute('id');
+        if (!id) continue;
+        const childCount = container.getAttribute('childCount');
+        folders.push({
+          id,
+          title: text(tag(container, 'title')) ?? id,
+          childCount: childCount ? Number(childCount) : undefined,
+        });
+      }
+
+      videoCount += tags(page.didl, 'item').filter((item) => this.itemToVideo(item, '') !== undefined).length;
+
+      if (page.returned === 0) break;
+      startingIndex += page.returned;
+    }
+
+    return { folders, videoCount };
   }
 
   private itemToVideo(item: Element, parentPath: string): DiscoveredVideo | undefined {
-    const upnpClass = text(item.getElementsByTagName('class')[0]) ?? '';
-    const title = text(item.getElementsByTagName('title')[0]) ?? 'Untitled';
+    const upnpClass = text(tag(item, 'class')) ?? '';
+    const title = text(tag(item, 'title')) ?? 'Untitled';
 
-    const resources = Array.from(item.getElementsByTagName('res'));
+    const resources = tags(item, 'res');
     // Prefer the plain HTTP resource over thumbnails / transcoded variants.
     const res =
       resources.find((r) => (r.getAttribute('protocolInfo') ?? '').includes('http-get')) ?? resources[0];
@@ -134,8 +180,8 @@ export class DlnaAdapter implements MediaSourceAdapter {
       durationMs: parseDuration(res.getAttribute('duration')),
       mimeType,
       hint: {
-        overview: text(item.getElementsByTagName('description')[0]),
-        posterUrl: text(item.getElementsByTagName('albumArtURI')[0]),
+        overview: text(tag(item, 'description')),
+        posterUrl: text(tag(item, 'albumArtURI')),
       },
     };
   }
@@ -144,9 +190,11 @@ export class DlnaAdapter implements MediaSourceAdapter {
     onProgress?: (progress: ScanProgress) => void,
     signal?: AbortSignal,
   ): AsyncGenerator<DiscoveredVideo[]> {
-    const queue: Array<{ id: string; path: string; depth: number }> = [
-      { id: this.config.rootObjectId ?? '0', path: '', depth: 0 },
-    ];
+    const queue: Array<{ id: string; path: string; depth: number }> = this.roots().map((root) => ({
+      id: root.id,
+      path: root.path,
+      depth: 0,
+    }));
     const seen = new Set<string>();
     let discovered = 0;
 
@@ -169,14 +217,13 @@ export class DlnaAdapter implements MediaSourceAdapter {
         }
         total = page.total || page.returned;
 
-        const containers = Array.from(page.didl.getElementsByTagName('container'));
-        for (const container of containers) {
+        for (const container of tags(page.didl, 'container')) {
           const id = container.getAttribute('id');
-          const name = text(container.getElementsByTagName('title')[0]) ?? '';
+          const name = text(tag(container, 'title')) ?? '';
           if (id) queue.push({ id, path: `${folder.path}/${name}`, depth: folder.depth + 1 });
         }
 
-        const batch = Array.from(page.didl.getElementsByTagName('item'))
+        const batch = tags(page.didl, 'item')
           .map((item) => this.itemToVideo(item, folder.path))
           .filter((v): v is DiscoveredVideo => v !== undefined);
 

@@ -241,7 +241,8 @@ async function scrapeLibrary(
   onProgress: (done: number, total: number, label: string) => void,
 ): Promise<void> {
   const videos = await allVideos();
-  const pending = videos.filter((v) => rescrape || v.scrapeState === 'pending');
+  // A hand-picked match outranks anything the scraper would guess.
+  const pending = videos.filter((v) => !v.locked && (rescrape || v.scrapeState === 'pending'));
   if (pending.length === 0) return;
 
   const movieGroups = new Map<string, VideoRecord[]>();

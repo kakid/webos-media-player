@@ -248,7 +248,6 @@ export function Player() {
         autoPlay
         playsInline
         preload="auto"
-        crossOrigin="anonymous"
         onLoadedMetadata={(event) => {
           const element = event.currentTarget;
           setDuration(element.duration * 1000);

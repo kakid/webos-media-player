@@ -45,6 +45,9 @@ export interface VideoRecord {
   /** Fallback display title when nothing was scraped. */
   guessedTitle?: string;
   guessedYear?: number;
+
+  /** Set when the user picked the match by hand; rescans leave it alone. */
+  locked?: boolean;
 }
 
 export interface Person {
@@ -75,6 +78,7 @@ export interface MovieRecord {
   certification?: string;
   collectionId?: number;
   collectionName?: string;
+  locked?: boolean;
   updatedAt: number;
 }
 
@@ -105,6 +109,7 @@ export interface SeriesRecord {
   networks: string[];
   status?: string;
   seasons: SeasonInfo[];
+  locked?: boolean;
   updatedAt: number;
 }
 

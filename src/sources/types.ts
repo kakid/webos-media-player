@@ -21,12 +21,22 @@ export interface JellyfinConfig extends SourceConfigBase {
   forceTranscode?: boolean;
 }
 
+/** A ContentDirectory container the user picked as a library root. */
+export interface DlnaFolderRef {
+  /** ContentDirectory ObjectID. */
+  id: string;
+  /** Human-readable breadcrumb, e.g. "Video/Movies". */
+  path: string;
+}
+
 export interface DlnaConfig extends SourceConfigBase {
   kind: 'dlna';
   /** Either the device description XML URL or the ContentDirectory control URL. */
   descriptionUrl: string;
   controlUrl?: string;
   rootObjectId?: string;
+  /** Folders to index. Empty or missing means the whole server. */
+  folders?: DlnaFolderRef[];
 }
 
 export interface UsbConfig extends SourceConfigBase {

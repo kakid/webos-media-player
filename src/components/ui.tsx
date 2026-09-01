@@ -94,19 +94,53 @@ export function Option({ label, detail, active, onPress, ...focus }: OptionProps
   );
 }
 
+interface ToggleProps extends FocusOpts {
+  label: ReactNode;
+  hint?: ReactNode;
+  value: boolean;
+  onChange: (value: boolean) => void;
+}
+
+export function Toggle({ label, hint, value, onChange, ...focus }: ToggleProps) {
+  const { ref, focused } = useFocusable({
+    onEnterPress: () => onChange(!value),
+    onFocus: ({ node }) => scrollIntoView(node as HTMLElement),
+    ...focus,
+  });
+
+  return (
+    <div
+      ref={ref as never}
+      role="switch"
+      aria-checked={value}
+      className={['toggle', focused ? 'toggle--focused' : ''].filter(Boolean).join(' ')}
+      onClick={() => onChange(!value)}
+    >
+      <span className="toggle__text">
+        <span className="toggle__label">{label}</span>
+        {hint !== undefined && <span className="toggle__hint">{hint}</span>}
+      </span>
+      <span className={['switch', value ? 'switch--on' : ''].filter(Boolean).join(' ')}>
+        <i />
+      </span>
+    </div>
+  );
+}
+
 interface FieldProps extends FocusOpts {
   label: string;
   value: string;
   onChange: (value: string) => void;
   type?: 'text' | 'password' | 'url' | 'number';
   placeholder?: string;
+  hint?: ReactNode;
 }
 
 /**
  * On webOS, focusing an <input> summons the on-screen keyboard, so pressing
  * Enter on the field hands real DOM focus to the input.
  */
-export function Field({ label, value, onChange, type = 'text', placeholder, ...focus }: FieldProps) {
+export function Field({ label, value, onChange, type = 'text', placeholder, hint, ...focus }: FieldProps) {
   const { ref, focused } = useFocusable({
     onEnterPress: () => (ref.current as HTMLInputElement | null)?.focus(),
     onFocus: ({ node }) => scrollIntoView(node as HTMLElement),
@@ -128,6 +162,7 @@ export function Field({ label, value, onChange, type = 'text', placeholder, ...f
           if (event.key === 'Enter' || event.keyCode === 461) event.currentTarget.blur();
         }}
       />
+      {hint !== undefined && <span className="field__hint">{hint}</span>}
     </label>
   );
 }
