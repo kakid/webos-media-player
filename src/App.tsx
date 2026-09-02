@@ -1,12 +1,13 @@
 import {
   doesFocusableExist,
+  getCurrentFocusKey,
   GetBoundingClientRectAdapter,
   init,
   setFocus,
 } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect } from 'react';
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Sidebar } from './components/Sidebar';
+import { TabRail } from './components/TabRail';
 import { Home } from './screens/Home';
 import { Library } from './screens/Library';
 import { MovieDetails, SeriesDetails } from './screens/Details';
@@ -57,17 +58,20 @@ function Shell() {
   }, [inPlayer, navigate, pathname]);
 
   // Land focus on the freshly mounted screen, falling back to the nav rail.
+  // Tabs select on focus, so a route change driven from the rail must leave
+  // focus where it is instead of yanking it into the panel.
   useEffect(() => {
     if (inPlayer) return;
     const timer = window.setTimeout(() => {
-      setFocus(doesFocusableExist('SCREEN') ? 'SCREEN' : 'SIDEBAR');
+      if (getCurrentFocusKey()?.startsWith('TAB:')) return;
+      setFocus(doesFocusableExist('SCREEN') ? 'SCREEN' : 'NAV');
     }, 80);
     return () => window.clearTimeout(timer);
   }, [pathname, inPlayer]);
 
   return (
     <div className="app">
-      {!inPlayer && <Sidebar />}
+      {!inPlayer && <TabRail />}
       <main className="app__content">
         <Routes>
           <Route path="/" element={<Home />} />

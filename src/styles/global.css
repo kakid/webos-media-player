@@ -1,25 +1,27 @@
 :root {
-  --bg: #0b0e14;
-  --bg-elevated: #141922;
-  --bg-panel: rgba(20, 25, 34, 0.92);
-  --line: rgba(255, 255, 255, 0.08);
-  --text: #e8ecf4;
-  --text-dim: #97a3b6;
-  --text-faint: #5d6879;
-  --accent: #6c5ce7;
-  --accent-soft: rgba(108, 92, 231, 0.22);
+  --bg: #000000;
+  --bg-elevated: #1c1c1e;
+  --bg-panel: rgba(28, 28, 30, 0.86);
+  --line: rgba(255, 255, 255, 0.12);
+  --text: #ffffff;
+  --text-dim: rgba(235, 235, 245, 0.62);
+  --text-faint: rgba(235, 235, 245, 0.35);
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, 0.24);
   --focus: #ffffff;
-  --danger: #ff5c5c;
-  --ok: #37d67a;
+  --danger: #ff453a;
+  --ok: #32d74b;
 
   --poster-w: 208px;
   --poster-h: 312px;
-  --radius: 10px;
-  --gutter: 28px;
-  --sidebar-w: 92px;
-  --sidebar-w-open: 280px;
+  --radius: 12px;
+  --gutter: 52px;
+  --rail-w: 116px;
+  --rail-w-open: 360px;
 
+  /* tvOS focus: a spring-ish lift rather than a linear slide. */
   --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --lift: 0 26px 54px rgba(0, 0, 0, 0.75);
 }
 
 body[data-poster='small'] {
@@ -48,9 +50,11 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: 'LG Smart UI', 'Segoe UI', Roboto, system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'LG Smart UI', 'Segoe UI',
+    Roboto, system-ui, sans-serif;
   font-size: 20px;
   line-height: 1.45;
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   /* The remote drives focus; a visible cursor would be noise. */
   cursor: none;
@@ -89,138 +93,156 @@ select {
   overflow: hidden;
 }
 
-/* ---------- Sidebar ----------
-   The rail must never change the geometry of its focusable items: spatial
-   navigation compares bounding boxes, and an expanding sidebar that overlaps
-   the content makes "right" look like "left". Only decoration expands. */
+/* ---------- Tab rail (Enact TabLayout geometry, tvOS finish) ----------
+   Collapsed it shows icons only. Focus inside it expands the surface to
+   --rail-w-open, but every .tab keeps its collapsed box: only the pill and
+   the label — both decoration — grow past it. */
 
-.sidebar {
-  width: var(--sidebar-w);
-  flex: 0 0 var(--sidebar-w);
+.tabrail {
+  width: var(--rail-w);
+  flex: 0 0 var(--rail-w);
   height: 100%;
-  padding: 32px 0;
+  padding: 40px 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   position: relative;
-  z-index: 30;
+  z-index: 40;
 }
 
-.sidebar::before {
+.tabrail::before {
   content: '';
   position: fixed;
   left: 0;
   top: 0;
   bottom: 0;
-  width: var(--sidebar-w);
-  background: linear-gradient(90deg, #10141d 0%, rgba(16, 20, 29, 0.55) 100%);
-  transition: width 220ms var(--ease), background 220ms var(--ease);
+  width: var(--rail-w);
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.55) 100%);
+  transition: width 280ms var(--ease), background 280ms var(--ease);
   z-index: -1;
 }
 
-.sidebar--open::before {
-  width: var(--sidebar-w-open);
-  background: #10141d;
+.tabrail--open::before {
+  width: var(--rail-w-open);
+  background: rgba(18, 18, 20, 0.96);
+  backdrop-filter: blur(30px) saturate(180%);
 }
 
-/* Dim the poster wall while the rail is expanded so its labels stay readable. */
-.sidebar--open::after {
+/* Dim the artwork while the rail is open so the labels stay readable. */
+.tabrail--open::after {
   content: '';
   position: fixed;
-  left: var(--sidebar-w-open);
+  left: var(--rail-w-open);
   top: 0;
   right: 0;
   bottom: 0;
-  background: rgba(7, 9, 14, 0.55);
+  background: rgba(0, 0, 0, 0.6);
   pointer-events: none;
-}
-
-.sidebar__brand {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 40px;
-  width: var(--sidebar-w);
-  padding: 0 26px;
-  margin-bottom: 30px;
-  color: var(--text-dim);
-  font-size: 22px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.sidebar__logo {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #6c5ce7, #8e7bff);
-  display: grid;
-  place-items: center;
-}
-
-.navitem {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 62px;
-  width: var(--sidebar-w);
-  padding: 0 26px;
-  color: var(--text-dim);
-  white-space: nowrap;
-  transition: color 160ms var(--ease);
-}
-
-.navitem::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: var(--sidebar-w);
-  border-left: 4px solid transparent;
-  transition: width 220ms var(--ease), background 160ms var(--ease);
   z-index: -1;
 }
 
-.sidebar--open .navitem::before {
-  width: var(--sidebar-w-open);
+.tabrail__brand,
+.tabrail__status {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  width: var(--rail-w);
+  padding: 0 24px;
+  color: var(--text-dim);
+  font-size: 21px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
-.navitem__icon {
-  flex: 0 0 40px;
-  width: 40px;
-  text-align: center;
-  font-size: 26px;
+.tabrail__brand {
+  margin-bottom: 28px;
 }
 
-.navitem__label {
-  position: absolute;
-  left: var(--sidebar-w);
-  opacity: 0;
-  transition: opacity 180ms var(--ease);
-  pointer-events: none;
+.tabrail__status {
+  margin-top: auto;
+  font-weight: 500;
+  font-size: 18px;
 }
 
-.sidebar--open .navitem__label {
-  opacity: 1;
-}
-
-.navitem--active {
-  color: var(--text);
-}
-
-.navitem--active::before {
-  border-left-color: var(--accent);
-}
-
-.navitem--focused {
+.tabrail__logo {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #4aa3ff, #0a84ff);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
   color: #fff;
 }
 
-.navitem--focused::before {
-  background: var(--accent-soft);
-  border-left-color: #fff;
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 66px;
+  width: var(--rail-w);
+  padding: 0 24px;
+  color: var(--text-dim);
+  font-size: 21px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 200ms var(--ease);
+}
+
+.tab::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 12px;
+  width: calc(var(--rail-w) - 24px);
+  border-radius: 18px;
+  transition: width 280ms var(--ease), background 200ms var(--ease), box-shadow 200ms var(--ease);
+  z-index: -1;
+}
+
+.tabrail--open .tab::before {
+  width: calc(var(--rail-w-open) - 30px);
+}
+
+.tab--active {
+  color: var(--text);
+}
+
+.tab--active::before {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.tab--focused {
+  color: #000;
+}
+
+.tab--focused::before {
+  background: #fff;
+  box-shadow: var(--lift);
+}
+
+.tab__icon {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+}
+
+.tab__label {
+  position: absolute;
+  left: var(--rail-w);
+  opacity: 0;
+  transition: opacity 200ms var(--ease);
+  pointer-events: none;
+}
+
+.tabrail--open .tab__label {
+  opacity: 1;
 }
 
 /* ---------- Screens ---------- */
@@ -235,7 +257,7 @@ select {
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 44px var(--gutter) 80px 40px;
+  padding: 52px var(--gutter) 90px 40px;
   scroll-behavior: smooth;
 }
 
@@ -244,16 +266,43 @@ select {
 }
 
 .screen__title {
-  font-size: 40px;
+  font-size: 52px;
   font-weight: 700;
-  letter-spacing: -0.5px;
-  margin-bottom: 6px;
+  letter-spacing: -0.03em;
+  margin-bottom: 2px;
 }
 
 .screen__subtitle {
   color: var(--text-dim);
   font-size: 19px;
-  margin-bottom: 26px;
+  margin-bottom: 30px;
+}
+
+/* ---------- Home hero ----------
+   The artwork of whatever is focused bleeds off the top of the screen and
+   fades into the background before the first shelf. */
+
+.hero-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 62%;
+  background-size: cover;
+  background-position: center 20%;
+  opacity: 0;
+  transition: opacity 600ms var(--ease);
+}
+
+.hero-bg--on {
+  opacity: 0.55;
+}
+
+.hero-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.2) 30%, #000 96%);
 }
 
 /* ---------- Poster ---------- */
@@ -261,12 +310,13 @@ select {
 .poster {
   width: var(--poster-w);
   flex: 0 0 var(--poster-w);
-  transition: transform 180ms var(--ease);
-  transform-origin: center bottom;
+  transition: transform 220ms var(--ease);
+  transform-origin: center center;
 }
 
+/* tvOS focus is a lift, not an outline: the card grows and casts a shadow. */
 .poster--focused {
-  transform: scale(1.08);
+  transform: scale(1.12);
   z-index: 5;
 }
 
@@ -276,15 +326,13 @@ select {
   height: var(--poster-h);
   border-radius: var(--radius);
   overflow: hidden;
-  background: linear-gradient(160deg, #1c2330, #12161f);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  border: 3px solid transparent;
-  transition: border-color 160ms var(--ease), box-shadow 180ms var(--ease);
+  background: #1c1c1e;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 220ms var(--ease);
 }
 
 .poster--focused .poster__frame {
-  border-color: var(--focus);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 0 4px rgba(108, 92, 231, 0.35);
+  box-shadow: var(--lift), 0 0 0 4px rgba(255, 255, 255, 0.9);
 }
 
 .poster--wide .poster__frame {
@@ -370,12 +418,21 @@ select {
   background: var(--accent);
 }
 
+/* Apple only labels the card you are looking at. */
 .poster__meta {
-  padding: 12px 4px 0;
+  padding: 14px 4px 0;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 200ms var(--ease), transform 200ms var(--ease);
+}
+
+.poster--focused .poster__meta {
+  opacity: 1;
+  transform: none;
 }
 
 .poster__title {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -383,8 +440,8 @@ select {
 }
 
 .poster__sub {
-  font-size: 16px;
-  color: var(--text-faint);
+  font-size: 15px;
+  color: var(--text-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -393,19 +450,20 @@ select {
 /* ---------- Shelf (horizontal row) ---------- */
 
 .shelf {
-  margin-bottom: 42px;
+  margin-bottom: 34px;
 }
 
 .shelf__head {
   display: flex;
   align-items: baseline;
   gap: 14px;
-  margin-bottom: 16px;
+  margin-bottom: 4px;
 }
 
 .shelf__title {
-  font-size: 26px;
-  font-weight: 650;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .shelf__count {
@@ -413,12 +471,14 @@ select {
   font-size: 17px;
 }
 
+/* Vertical padding has to clear the focus lift, or the card gets clipped. */
 .shelf__track {
   display: flex;
-  gap: 22px;
+  gap: 26px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 18px 40px 28px 6px;
+  padding: 26px var(--gutter) 30px 8px;
+  margin-left: -8px;
   scroll-behavior: smooth;
 }
 
@@ -431,8 +491,8 @@ select {
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, var(--poster-w));
-  gap: 34px 22px;
-  padding: 10px 0 40px 4px;
+  gap: 46px 30px;
+  padding: 26px 0 40px;
   justify-content: start;
 }
 
@@ -446,29 +506,30 @@ select {
 }
 
 .chip {
-  height: 44px;
-  padding: 0 20px;
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.06);
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 23px;
+  background: rgba(255, 255, 255, 0.1);
   color: var(--text-dim);
   font-size: 17px;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  border: 2px solid transparent;
-  transition: all 150ms var(--ease);
+  transition: transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease);
 }
 
 .chip--active {
-  background: var(--accent-soft);
+  background: rgba(255, 255, 255, 0.24);
   color: #fff;
 }
 
+/* Focused controls invert to white-on-black, the way tvOS does it. */
 .chip--focused {
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-  transform: scale(1.04);
+  background: #fff;
+  color: #000;
+  transform: scale(1.06);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55);
 }
 
 /* ---------- Buttons ---------- */
@@ -476,28 +537,34 @@ select {
 .btn {
   height: 58px;
   padding: 0 30px;
-  border-radius: 29px;
-  background: rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.16);
   color: var(--text);
   font-size: 19px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 12px;
-  border: 3px solid transparent;
-  transition: all 150ms var(--ease);
+  transition: transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease),
+    box-shadow 180ms var(--ease);
   white-space: nowrap;
 }
 
 .btn--primary {
-  background: var(--accent);
-  color: #fff;
+  background: rgba(255, 255, 255, 0.92);
+  color: #000;
 }
 
 .btn--focused {
-  border-color: #fff;
-  transform: scale(1.05);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  background: #fff;
+  color: #000;
+  transform: scale(1.06);
+  box-shadow: var(--lift);
+}
+
+.btn--danger {
+  color: var(--danger);
 }
 
 .btn--danger.btn--focused {
@@ -522,24 +589,24 @@ select {
   position: absolute;
   inset: 0;
   background-size: cover;
-  background-position: center 18%;
-  opacity: 0.55;
-  transition: opacity 400ms var(--ease);
+  background-position: center 15%;
+  opacity: 0.75;
+  transition: opacity 500ms var(--ease), background-image 500ms var(--ease);
 }
 
 .details__scrim {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, var(--bg) 12%, rgba(11, 14, 20, 0.85) 42%, rgba(11, 14, 20, 0.25) 100%),
-    linear-gradient(0deg, var(--bg) 2%, rgba(11, 14, 20, 0) 55%);
+    linear-gradient(90deg, #000 0%, rgba(0, 0, 0, 0.96) 40%, rgba(0, 0, 0, 0.72) 68%, rgba(0, 0, 0, 0.45) 100%),
+    linear-gradient(0deg, #000 14%, rgba(0, 0, 0, 0) 72%);
 }
 
 .details__scroll {
   position: relative;
   height: 100%;
   overflow-y: auto;
-  padding: 70px 60px 80px 40px;
+  padding: 52px var(--gutter) 90px 40px;
 }
 
 .details__scroll::-webkit-scrollbar {
@@ -555,9 +622,9 @@ select {
 .details__poster {
   width: 300px;
   flex: 0 0 300px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   overflow: hidden;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.75);
 }
 
 .details__info {
@@ -574,10 +641,10 @@ select {
 }
 
 .details__title {
-  font-size: 52px;
-  font-weight: 750;
-  letter-spacing: -1px;
-  line-height: 1.1;
+  font-size: 56px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
   margin-bottom: 10px;
 }
 
@@ -614,7 +681,7 @@ select {
 .details__overview {
   font-size: 21px;
   line-height: 1.55;
-  color: #cfd6e4;
+  color: rgba(235, 235, 245, 0.85);
   max-width: 1020px;
   margin-bottom: 26px;
   display: -webkit-box;
@@ -684,17 +751,23 @@ select {
   display: flex;
   gap: 22px;
   padding: 14px;
-  border-radius: 12px;
-  border: 3px solid transparent;
-  background: rgba(255, 255, 255, 0.03);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
   margin-bottom: 14px;
-  transition: all 150ms var(--ease);
+  transition: transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease),
+    box-shadow 180ms var(--ease);
 }
 
 .episode--focused {
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.12);
-  transform: scale(1.01);
+  background: #fff;
+  color: #000;
+  transform: scale(1.02);
+  box-shadow: var(--lift);
+}
+
+.episode--focused .episode__meta,
+.episode--focused .episode__overview {
+  color: rgba(0, 0, 0, 0.65);
 }
 
 .episode--watched {
@@ -862,11 +935,11 @@ select {
   bottom: 0;
   width: 520px;
   background: var(--bg-panel);
-  backdrop-filter: blur(18px);
+  backdrop-filter: blur(30px) saturate(180%);
   padding: 44px 36px;
   overflow-y: auto;
   z-index: 110;
-  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.6);
+  box-shadow: -20px 0 70px rgba(0, 0, 0, 0.8);
 }
 
 .panel::-webkit-scrollbar {
@@ -883,18 +956,24 @@ select {
   gap: 16px;
   padding: 12px;
   margin-bottom: 10px;
-  border-radius: 12px;
-  border: 3px solid transparent;
-  transition: background 140ms var(--ease);
+  border-radius: var(--radius);
+  transition: transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease);
 }
 
 .match--current {
-  background: var(--accent-soft);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .match--focused {
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.14);
+  background: #fff;
+  color: #000;
+  transform: scale(1.02);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+}
+
+.match--focused .match__meta,
+.match--focused .match__overview {
+  color: rgba(0, 0, 0, 0.65);
 }
 
 .match__poster {
@@ -953,24 +1032,28 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  height: 56px;
-  padding: 0 18px;
-  border-radius: 10px;
-  border: 3px solid transparent;
+  height: 60px;
+  padding: 0 20px;
+  border-radius: var(--radius);
   color: var(--text-dim);
-  margin-bottom: 8px;
-  transition: all 140ms var(--ease);
+  margin-bottom: 6px;
+  transition: transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease);
 }
 
 .option--active {
   color: #fff;
-  background: var(--accent-soft);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .option--focused {
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
+  background: #fff;
+  color: #000;
+  transform: scale(1.02);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+}
+
+.option--focused > span {
+  color: #000 !important;
 }
 
 /* ---------- Settings ----------
@@ -984,13 +1067,12 @@ select {
 }
 
 .settings__nav {
-  flex: 0 0 360px;
-  width: 360px;
+  flex: 0 0 380px;
+  width: 380px;
   height: 100%;
-  padding: 44px 20px 40px 40px;
+  padding: 52px 20px 40px 40px;
   overflow-y: auto;
   border-right: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.02);
 }
 
 .settings__nav::-webkit-scrollbar,
@@ -999,9 +1081,9 @@ select {
 }
 
 .settings__title {
-  font-size: 36px;
+  font-size: 40px;
   font-weight: 700;
-  letter-spacing: -0.5px;
+  letter-spacing: -0.03em;
   margin-bottom: 24px;
   padding-left: 18px;
 }
@@ -1012,10 +1094,9 @@ select {
   gap: 16px;
   padding: 14px 18px;
   margin-bottom: 6px;
-  border-radius: 12px;
-  border: 3px solid transparent;
+  border-radius: var(--radius);
   color: var(--text-dim);
-  transition: background 140ms var(--ease), color 140ms var(--ease);
+  transition: transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease);
 }
 
 .catitem__icon {
@@ -1044,18 +1125,19 @@ select {
 }
 
 .catitem--active {
-  background: var(--accent-soft);
+  background: rgba(255, 255, 255, 0.12);
   color: var(--text);
 }
 
 .catitem--focused {
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
+  background: #fff;
+  color: #000;
+  transform: scale(1.03);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
 }
 
 .catitem--focused .catitem__hint {
-  color: var(--text-dim);
+  color: rgba(0, 0, 0, 0.6);
 }
 
 .settings__pane {
@@ -1063,7 +1145,7 @@ select {
   min-width: 0;
   height: 100%;
   overflow-y: auto;
-  padding: 48px 48px 90px;
+  padding: 52px 48px 90px;
   scroll-behavior: smooth;
 }
 
@@ -1208,16 +1290,29 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 14px 18px;
-  border-radius: 12px;
-  border: 3px solid transparent;
-  margin-bottom: 8px;
-  transition: background 140ms var(--ease);
+  padding: 16px 20px;
+  border-radius: var(--radius);
+  margin-bottom: 6px;
+  transition: transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease);
 }
 
 .toggle--focused {
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.14);
+  background: #fff;
+  color: #000;
+  transform: scale(1.02);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+}
+
+.toggle--focused .toggle__hint {
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.toggle--focused .switch {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.toggle--focused .switch--on {
+  background: var(--accent);
 }
 
 .toggle__text {
@@ -1282,24 +1377,23 @@ select {
 
 .field__input {
   width: 100%;
-  height: 58px;
-  padding: 0 18px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 3px solid transparent;
+  height: 60px;
+  padding: 0 20px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.1);
   font-size: 19px;
-  transition: all 140ms var(--ease);
+  transition: background 180ms var(--ease), color 180ms var(--ease), box-shadow 180ms var(--ease);
 }
 
 .field__input--focused {
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.14);
+  background: #fff;
+  color: #000;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
 }
 
 .card {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 18px;
   padding: 26px 28px;
   margin-bottom: 22px;
 }

@@ -41,18 +41,19 @@ export function Home() {
   return (
     <FocusContext.Provider value={focusKey}>
       <div className="screen">
-        {showBackdrops && hero?.backdropUrl && (
-          <>
-            <div className="details__backdrop" style={{ backgroundImage: `url(${hero.backdropUrl})`, opacity: 0.35 }} />
-            <div className="details__scrim" />
-          </>
+        {showBackdrops && (
+          <div
+            className={['hero-bg', hero?.backdropUrl ? 'hero-bg--on' : ''].filter(Boolean).join(' ')}
+            style={hero?.backdropUrl ? { backgroundImage: `url(${hero.backdropUrl})` } : undefined}
+          />
         )}
 
         <div className="screen__scroll" ref={ref as never} style={{ position: 'relative' }}>
-          <h1 className="screen__title">{greeting()}</h1>
+          <h1 className="screen__title">{hero?.title ?? greeting()}</h1>
           <p className="screen__subtitle">
-            {data.videos.length} files · {shelves.movies.length ? `${movieCards(data).length} movies` : 'no movies'} ·{' '}
-            {seriesCards(data).length} shows
+            {hero
+              ? [hero.year, hero.subtitle].filter(Boolean).join(' · ')
+              : `${data.videos.length} files · ${movieCards(data).length} movies · ${seriesCards(data).length} shows`}
           </p>
 
           {isEmpty && (
