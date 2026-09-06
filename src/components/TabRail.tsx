@@ -8,10 +8,12 @@
  * over the content makes "right" look like "left".
  */
 
-import { FocusContext, setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { FocusContext, setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { useFocusable } from '../platform/focus';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { scrollIntoView } from './ui';
+import { isPointerActive } from '../platform/pointer';
 import { useIndexer } from '../library/indexer';
 
 interface TabEntry {
@@ -46,13 +48,25 @@ const ENTRIES: TabEntry[] = [
 /** Lets App tell "focus is parked on a tab" from "focus is in a screen". */
 export const tabFocusKey = (path: string) => `TAB:${path}`;
 
-function Tab({ entry, active, onFocused }: { entry: TabEntry; active: boolean; onFocused: () => void }) {
+function Tab({
+  entry,
+  active,
+  onFocused,
+  onSelect,
+}: {
+  entry: TabEntry;
+  active: boolean;
+  onFocused: () => void;
+  onSelect: () => void;
+}) {
   const { ref, focused } = useFocusable({
     focusKey: tabFocusKey(entry.path),
     onEnterPress: () => setFocus('SCREEN'),
     onFocus: ({ node }) => {
       scrollIntoView(node as HTMLElement);
-      onFocused();
+      // Selection follows focus for the arrows only: sweeping the pointer
+      // across the rail on the way to a tab must not load every screen.
+      if (!isPointerActive()) onFocused();
     },
     onArrowPress: (direction) => {
       if (direction !== 'right') return true;
@@ -65,7 +79,7 @@ function Tab({ entry, active, onFocused }: { entry: TabEntry; active: boolean; o
     <div
       ref={ref as never}
       className={['tab', active ? 'tab--active' : '', focused ? 'tab--focused' : ''].filter(Boolean).join(' ')}
-      onClick={onFocused}
+      onClick={onSelect}
     >
       <span className="tab__icon">{entry.icon}</span>
       <span className="tab__label">{entry.label}</span>
@@ -90,11 +104,12 @@ export function TabRail() {
     if (!hasFocusedChild) entered.current = false;
   }, [hasFocusedChild]);
 
-  const onTabFocused = (path: string) => {
+  const onTabFocused = (path: string, viaPointer = false) => {
     if (!entered.current) {
       entered.current = true;
-      // Enact opens the rail on the tab you are already viewing.
-      if (path !== current.path) {
+      // Enact opens the rail on the tab you are already viewing — but a click
+      // is an explicit choice, so it is never redirected.
+      if (path !== current.path && !viaPointer) {
         setFocus(tabFocusKey(current.path));
         return;
       }
@@ -121,6 +136,7 @@ export function TabRail() {
             entry={entry}
             active={entry.path === current.path}
             onFocused={() => onTabFocused(entry.path)}
+            onSelect={() => onTabFocused(entry.path, true)}
           />
         ))}
 

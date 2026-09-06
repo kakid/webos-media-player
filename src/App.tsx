@@ -17,6 +17,7 @@ import { Settings } from './screens/Settings';
 import { useLibrary } from './library/store';
 import { useSettings } from './library/settings';
 import { RemoteKey } from './platform/keys';
+import { initPointerInput } from './platform/pointer';
 import { closeApp } from './platform/webos';
 
 init({
@@ -25,6 +26,8 @@ init({
   shouldFocusDOMNode: true,
   throttle: 60,
 });
+
+initPointerInput();
 
 function Shell() {
   const navigate = useNavigate();

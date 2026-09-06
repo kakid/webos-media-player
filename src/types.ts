@@ -139,6 +139,8 @@ export interface LibraryCard {
 
 export type SortKey = 'title' | 'year' | 'added' | 'rating';
 
+export type GroupBy = 'none' | 'genre' | 'decade' | 'year';
+
 export interface LibraryFilter {
   genre?: string;
   year?: number;

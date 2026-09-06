@@ -1,9 +1,12 @@
-import { FocusContext, setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { FocusContext, setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { useFocusable } from '../platform/focus';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Chip, scrollIntoView } from '../components/ui';
 import { FixMatch } from '../components/FixMatch';
 import { useLibrary } from '../library/store';
+import { useSettings } from '../library/settings';
+import { matchDoubt } from '../library/match';
 import { episodesOf, filesOfMovie, nextEpisode, pad, seasonNumbersOf } from '../library/grouping';
 import { formatRuntime, formatSize } from '../utils/format';
 import type { MovieRecord, Person, SeriesRecord, VideoRecord } from '../types';
@@ -57,6 +60,42 @@ function techLine(video?: VideoRecord): string | undefined {
   return parts.length ? parts.join(' · ') : undefined;
 }
 
+/** The file behind the entry, so a wrong poster can be traced back to its source. */
+function FileLine({ video, others = 0 }: { video?: VideoRecord; others?: number }) {
+  if (!video) return null;
+  return (
+    <div className="details__file">
+      <span className="details__file-label">File</span>
+      <span className="details__file-name" title={video.path}>
+        {video.fileName}
+      </span>
+      {others > 0 && <span className="details__file-more">+{others} more</span>}
+    </div>
+  );
+}
+
+/** Shown when the file name and the matched title disagree; opens the editor. */
+function MatchNotice({ reason, onFix }: { reason: string; onFix: () => void }) {
+  const { ref, focused } = useFocusable({
+    onEnterPress: onFix,
+    onFocus: ({ node }) => scrollIntoView(node as HTMLElement),
+  });
+
+  return (
+    <div
+      ref={ref as never}
+      className={['notice', focused ? 'notice--focused' : ''].filter(Boolean).join(' ')}
+      onClick={onFix}
+    >
+      <span className="notice__icon">⚠</span>
+      <span className="notice__body">
+        <span className="notice__title">Is this the right title?</span>
+        <span className="notice__text">{reason} Press OK to pick the correct one.</span>
+      </span>
+    </div>
+  );
+}
+
 export function MovieDetails() {
   const { id = '' } = useParams();
   const movieId = decodeURIComponent(id);
@@ -71,10 +110,12 @@ function MovieDetailsView({ movie }: { movie: MovieRecord }) {
   const navigate = useNavigate();
   const data = useLibrary();
   const markWatched = useLibrary((state) => state.markWatched);
+  const showFileNames = useSettings((state) => state.showFileNames);
 
   const files = useMemo(() => filesOfMovie(data, movie.id), [data, movie.id]);
   const primary = files[0];
   const progress = primary ? data.progress.get(primary.id) : undefined;
+  const doubt = useMemo(() => matchDoubt(movie, primary), [movie, primary]);
 
   const [fixing, setFixing] = useState(false);
 
@@ -143,9 +184,11 @@ function MovieDetailsView({ movie }: { movie: MovieRecord }) {
                 >
                   {progress?.finished ? '✓ Watched' : '○ Mark watched'}
                 </Button>
-                <Button onPress={() => setFixing(true)}>✎ Wrong movie?</Button>
+                <Button onPress={() => setFixing(true)}>✎ Edit details</Button>
                 <Button onPress={() => navigate(-1)}>← Back</Button>
               </div>
+
+              {doubt && <MatchNotice reason={doubt} onFix={() => setFixing(true)} />}
 
               <Facts
                 items={[
@@ -154,6 +197,8 @@ function MovieDetailsView({ movie }: { movie: MovieRecord }) {
                   movie.studios.length ? movie.studios.join(', ') : undefined,
                 ]}
               />
+
+              {(showFileNames || !!doubt) && <FileLine video={primary} others={files.length - 1} />}
 
               {files.length > 1 && (
                 <section className="details__section">
@@ -180,6 +225,8 @@ function MovieDetailsView({ movie }: { movie: MovieRecord }) {
             record={movie}
             kind="movie"
             fileTitle={primary?.guessedTitle}
+            fileName={primary?.fileName}
+            fileCount={files.length}
             onClose={() => setFixing(false)}
             onApplied={(id) => {
               setFixing(false);
@@ -196,11 +243,13 @@ function EpisodeRow({
   video,
   watched,
   progressPct,
+  showFileName,
   onPress,
 }: {
   video: VideoRecord;
   watched: boolean;
   progressPct?: number;
+  showFileName: boolean;
   onPress: () => void;
 }) {
   const { ref, focused } = useFocusable({
@@ -237,6 +286,7 @@ function EpisodeRow({
             .join(' · ')}
         </div>
         {video.episodeOverview && <p className="episode__overview">{video.episodeOverview}</p>}
+        {showFileName && <div className="episode__file">{video.fileName}</div>}
       </div>
     </div>
   );
@@ -255,12 +305,18 @@ function SeriesDetailsView({ show }: { show: SeriesRecord }) {
   const navigate = useNavigate();
   const data = useLibrary();
   const seriesId = show.id;
+  const showFileNames = useSettings((state) => state.showFileNames);
 
   const seasons = useMemo(() => seasonNumbersOf(data, seriesId), [data, seriesId]);
   const [season, setSeason] = useState<number | undefined>();
   const activeSeason = season ?? seasons[0];
   const episodes = useMemo(() => episodesOf(data, seriesId, activeSeason), [data, seriesId, activeSeason]);
   const next = useMemo(() => nextEpisode(data, seriesId), [data, seriesId]);
+  const seriesFileCount = useMemo(
+    () => data.videos.filter((video) => video.seriesId === seriesId).length,
+    [data.videos, seriesId],
+  );
+  const doubt = useMemo(() => matchDoubt(show, episodes[0]), [show, episodes]);
 
   const [fixing, setFixing] = useState(false);
 
@@ -316,9 +372,15 @@ function SeriesDetailsView({ show }: { show: SeriesRecord }) {
                     ▶ Play S{pad(next.seasonNumber)}E{pad(next.episodeNumber)}
                   </Button>
                 )}
-                <Button onPress={() => setFixing(true)}>✎ Wrong show?</Button>
+                <Button onPress={() => setFixing(true)}>✎ Edit details</Button>
                 <Button onPress={() => navigate(-1)}>← Back</Button>
               </div>
+
+              {doubt && <MatchNotice reason={doubt} onFix={() => setFixing(true)} />}
+
+              {(showFileNames || !!doubt) && (
+                <FileLine video={episodes[0]} others={Math.max(seriesFileCount - 1, 0)} />
+              )}
 
               {seasons.length > 1 && (
                 <div className="toolbar">
@@ -346,6 +408,7 @@ function SeriesDetailsView({ show }: { show: SeriesRecord }) {
                   key={episode.id}
                   video={episode}
                   watched={progress?.finished === true}
+                  showFileName={showFileNames}
                   progressPct={
                     progress && !progress.finished && progress.durationMs
                       ? (progress.positionMs / progress.durationMs) * 100
@@ -365,6 +428,8 @@ function SeriesDetailsView({ show }: { show: SeriesRecord }) {
             record={show}
             kind="tv"
             fileTitle={episodes[0]?.guessedTitle}
+            fileName={episodes[0]?.fileName}
+            fileCount={seriesFileCount}
             onClose={() => setFixing(false)}
             onApplied={(id) => {
               setFixing(false);

@@ -1,4 +1,5 @@
-import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { FocusContext } from '@noriginmedia/norigin-spatial-navigation';
+import { useFocusable } from '../platform/focus';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Grid } from '../components/Shelf';

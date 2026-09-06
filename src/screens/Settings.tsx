@@ -1,8 +1,9 @@
-import { FocusContext, setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { FocusContext, setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { useFocusable } from '../platform/focus';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, Chip, Field, Option, Toggle, scrollIntoView } from '../components/ui';
 import { DlnaDiscovery, DlnaFolderPicker } from '../components/DlnaSetup';
-import { newSourceId, useSettings } from '../library/settings';
+import { newSourceId, hasBuiltinTmdbKey, useSettings } from '../library/settings';
 import { useIndexer } from '../library/indexer';
 import { useLibrary } from '../library/store';
 import { createAdapter, SOURCE_LABELS } from '../sources/registry';
@@ -521,28 +522,19 @@ function LibraryPane() {
 
 function MetadataPane() {
   const settings = useSettings();
+  const builtin = hasBuiltinTmdbKey();
+  const [useOwnKey, setUseOwnKey] = useState(settings.tmdbApiKey.length > 0);
 
   return (
     <>
       <div className="pane__head">
         <h2 className="pane__title">Metadata</h2>
-        <p className="pane__hint">Posters, summaries and episode art are pulled from TMDB.</p>
+        <p className="pane__hint">
+          {builtin
+            ? 'Posters, summaries and episode art download automatically from TMDB. Nothing to set up.'
+            : 'Posters, summaries and episode art are pulled from TMDB.'}
+        </p>
       </div>
-
-      <Group title="TMDB account">
-        <Field
-          label="API key (v3 auth)"
-          type="password"
-          placeholder="Paste your key from themoviedb.org"
-          hint={
-            settings.tmdbApiKey
-              ? '✓ A key is saved — artwork will be fetched during scans.'
-              : 'Free from themoviedb.org → Settings → API. Without a key the library shows file names only.'
-          }
-          value={settings.tmdbApiKey}
-          onChange={(tmdbApiKey) => settings.update({ tmdbApiKey })}
-        />
-      </Group>
 
       <Group title="Language" hint="Titles and summaries are requested in this language first.">
         <div className="row">
@@ -564,6 +556,36 @@ function MetadataPane() {
           value={settings.scrapeEnabled}
           onChange={(scrapeEnabled) => settings.update({ scrapeEnabled })}
         />
+      </Group>
+
+      <Group title="Advanced">
+        {builtin && (
+          <Toggle
+            label="Use my own TMDB account"
+            hint="Only needed if you would rather artwork was fetched with your own themoviedb.org key."
+            value={useOwnKey}
+            onChange={(next) => {
+              setUseOwnKey(next);
+              if (!next) settings.update({ tmdbApiKey: '' });
+            }}
+          />
+        )}
+        {(useOwnKey || !builtin) && (
+          <Field
+            label="API key (v3 auth)"
+            type="password"
+            placeholder="Paste your key from themoviedb.org"
+            hint={
+              settings.tmdbApiKey
+                ? '✓ Saved — artwork will be fetched with this key.'
+                : builtin
+                  ? 'Free from themoviedb.org → Settings → API. Leave empty to keep using the built-in access.'
+                  : 'Free from themoviedb.org → Settings → API. Without a key the library shows file names only.'
+            }
+            value={settings.tmdbApiKey}
+            onChange={(tmdbApiKey) => settings.update({ tmdbApiKey })}
+          />
+        )}
       </Group>
     </>
   );
@@ -597,6 +619,18 @@ function AppearancePane() {
           hint="Cinematic, but slightly heavier on older TVs."
           value={settings.showBackdrops}
           onChange={(showBackdrops) => settings.update({ showBackdrops })}
+        />
+      </Group>
+
+      <Group
+        title="File names"
+        hint="A title that looks wrong is always flagged on its details screen, file name included — turn this on to see the file name for every title."
+      >
+        <Toggle
+          label="Show file names on details screens"
+          hint="Prints the source file under the synopsis and on each episode, so you can tell which file a poster belongs to."
+          value={settings.showFileNames}
+          onChange={(showFileNames) => settings.update({ showFileNames })}
         />
       </Group>
     </>
@@ -783,7 +817,11 @@ export function Settings() {
         indexer.phase === 'scanning' || indexer.phase === 'scraping'
           ? 'Scan in progress…'
           : `${videos} videos · scanned ${timeAgo(indexer.lastRunAt)}`,
-      metadata: settings.tmdbApiKey ? `TMDB connected · ${settings.tmdbLanguage}` : 'No TMDB key yet',
+      metadata: settings.tmdbApiKey
+        ? `Your TMDB key · ${settings.tmdbLanguage}`
+        : hasBuiltinTmdbKey()
+          ? `Automatic · ${settings.tmdbLanguage}`
+          : 'Unavailable — no TMDB access',
       appearance: `${settings.posterSize} posters`,
       playback: `${settings.seekStepSec}s seek step`,
       about: isWebOS() ? (getDeviceInfo().modelName ?? 'webOS TV') : 'Running in a browser',

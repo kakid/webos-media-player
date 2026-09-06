@@ -1,4 +1,4 @@
-import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { useFocusable } from '../platform/focus';
 import { useState } from 'react';
 import type { LibraryCard } from '../types';
 import { scrollIntoView } from './ui';

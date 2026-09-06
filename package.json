@@ -10,10 +10,10 @@
     "preview": "node node_modules/vite/bin/vite.js preview",
     "typecheck": "node node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit && node node_modules/typescript/lib/tsc.js -p tsconfig.node.json --noEmit",
     "icons": "node scripts/gen-icons.mjs",
-    "webos:package": "npm run build && ares-package dist -o out",
-    "webos:install": "ares-install -d tv out/com.novaos.player_0.1.0_all.ipk",
-    "webos:launch": "ares-launch -d tv com.novaos.player",
-    "webos:inspect": "ares-inspect -d tv -a com.novaos.player --open",
+    "webos:package": "npm run build && ares-package dist -o out --no-minify",
+    "webos:install": "node scripts/webos.mjs install",
+    "webos:launch": "node scripts/webos.mjs launch",
+    "webos:inspect": "node scripts/webos.mjs inspect",
     "webos:deploy": "npm run webos:package && npm run webos:install && npm run webos:launch"
   },
   "dependencies": {

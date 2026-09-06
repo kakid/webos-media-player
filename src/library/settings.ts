@@ -6,8 +6,14 @@ import { configureTmdb } from '../metadata/tmdb';
 
 const STORAGE_KEY = 'novaos.settings.v1';
 
+/** Baked in at build time so metadata works with no setup; a user key overrides it. */
+const BUILTIN_TMDB_KEY = (import.meta.env.VITE_TMDB_API_KEY ?? '').trim();
+
+export const hasBuiltinTmdbKey = () => BUILTIN_TMDB_KEY.length > 0;
+
 export interface Settings {
   sources: SourceConfig[];
+  /** Optional override. Empty means "use the key shipped with the app". */
   tmdbApiKey: string;
   tmdbLanguage: string;
   scrapeEnabled: boolean;
@@ -17,18 +23,23 @@ export interface Settings {
   finishedThreshold: number;
   posterSize: 'small' | 'medium' | 'large';
   showBackdrops: boolean;
+  /** Print the source file name on details screens and episode rows. */
+  showFileNames: boolean;
 }
 
 const DEFAULTS: Settings = {
   sources: [],
-  tmdbApiKey: import.meta.env.VITE_TMDB_API_KEY ?? '',
+  tmdbApiKey: '',
   tmdbLanguage: 'en-US',
   scrapeEnabled: true,
   seekStepSec: 10,
   finishedThreshold: 0.92,
   posterSize: 'medium',
   showBackdrops: true,
+  showFileNames: false,
 };
+
+const effectiveTmdbKey = (key: string) => key.trim() || BUILTIN_TMDB_KEY;
 
 function load(): Settings {
   try {
@@ -70,8 +81,17 @@ export const useSettings = create<SettingsState>((set, get) => ({
 }));
 
 function persist(state: Settings): void {
-  const { sources, tmdbApiKey, tmdbLanguage, scrapeEnabled, seekStepSec, finishedThreshold, posterSize, showBackdrops } =
-    state;
+  const {
+    sources,
+    tmdbApiKey,
+    tmdbLanguage,
+    scrapeEnabled,
+    seekStepSec,
+    finishedThreshold,
+    posterSize,
+    showBackdrops,
+    showFileNames,
+  } = state;
   try {
     localStorage.setItem(
       STORAGE_KEY,
@@ -84,15 +104,19 @@ function persist(state: Settings): void {
         finishedThreshold,
         posterSize,
         showBackdrops,
+        showFileNames,
       }),
     );
   } catch {
     /* Quota errors are not worth crashing over. */
   }
-  configureTmdb({ apiKey: tmdbApiKey, language: tmdbLanguage });
+  configureTmdb({ apiKey: effectiveTmdbKey(tmdbApiKey), language: tmdbLanguage });
 }
 
 // Seed the TMDB client with whatever was restored from disk.
-configureTmdb({ apiKey: useSettings.getState().tmdbApiKey, language: useSettings.getState().tmdbLanguage });
+configureTmdb({
+  apiKey: effectiveTmdbKey(useSettings.getState().tmdbApiKey),
+  language: useSettings.getState().tmdbLanguage,
+});
 
 export const newSourceId = () => `src-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;

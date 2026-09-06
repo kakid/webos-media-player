@@ -56,7 +56,8 @@ pointing it at the same folders is by far the shortest path to a Nova-like exper
 ### Prerequisites
 
 - Node.js 20.19+ or 22.12+ (required by Vite 7)
-- A TMDB API key (free): https://www.themoviedb.org/settings/api — "API Key (v3 auth)"
+- A TMDB API key (free): https://www.themoviedb.org/settings/api — "API Key (v3 auth)".
+  Needed by whoever *builds* the app, not by whoever watches it.
 
 ### Install and run in a browser
 
@@ -77,19 +78,25 @@ Use the arrow keys and Enter as a stand-in for the remote; Backspace acts as Bac
 
 Open **Settings** in the app and:
 
-1. Paste your **TMDB API key** and pick a language.
-2. **Add source** → Jellyfin / DLNA / USB, fill in the fields, press **Test connection**.
-3. Press **Scan library**.
+1. **Add source** → Jellyfin / DLNA / USB, fill in the fields, press **Test connection**.
+2. Press **Scan library**.
+
+Metadata needs no setup: the TMDB key is baked in when the app is built (see below),
+and **Settings › Metadata** only asks for a language. Viewers who prefer their own
+TMDB account can add a key under **Metadata › Advanced**.
 
 Scanning streams results, so posters start appearing before it finishes. Metadata
 fetching runs afterwards and is grouped per title, so a 12-episode season costs one
 series lookup rather than twelve.
 
-For development you can pre-seed the key with a `.env` file:
+Before building, put your key in a `.env` file at the repo root (git-ignored):
 
 ```
 VITE_TMDB_API_KEY=your_key_here
 ```
+
+It is compiled into the bundle, so treat it as public: use a key you are willing to
+rotate, and never commit `.env`.
 
 ---
 

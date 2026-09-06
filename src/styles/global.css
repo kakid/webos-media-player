@@ -56,9 +56,20 @@ body {
   line-height: 1.45;
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
-  /* The remote drives focus; a visible cursor would be noise. */
-  cursor: none;
   user-select: none;
+}
+
+/* The remote drives focus, so the cursor is noise until the Magic Remote
+   pointer is actually moved. `data-input` is maintained by platform/pointer. */
+body:not([data-input='pointer']) {
+  cursor: none;
+}
+
+body[data-input='pointer'] [data-focus-key],
+body[data-input='pointer'] .player__bar,
+body[data-input='pointer'] .player__video,
+body[data-input='pointer'] .chip {
+  cursor: pointer;
 }
 
 img {
@@ -146,9 +157,12 @@ select {
   position: relative;
   display: flex;
   align-items: center;
+  /* Labels are absolutely positioned, so centring here centres the glyph on
+     the collapsed rail's axis — which is also the pill's axis. */
+  justify-content: center;
   height: 56px;
   width: var(--rail-w);
-  padding: 0 24px;
+  padding: 0;
   color: var(--text-dim);
   font-size: 21px;
   font-weight: 700;
@@ -181,9 +195,10 @@ select {
   position: relative;
   display: flex;
   align-items: center;
+  justify-content: center;
   height: 66px;
   width: var(--rail-w);
-  padding: 0 24px;
+  padding: 0;
   color: var(--text-dim);
   font-size: 21px;
   font-weight: 600;
@@ -239,6 +254,12 @@ select {
   opacity: 0;
   transition: opacity 200ms var(--ease);
   pointer-events: none;
+}
+
+/* The focusable box stays collapsed for spatial navigation, but the pointer
+   should still be able to hit the label half of an open tab. */
+.tabrail--open .tab__label {
+  pointer-events: auto;
 }
 
 .tabrail--open .tab__label {
@@ -471,14 +492,17 @@ select {
   font-size: 17px;
 }
 
-/* Vertical padding has to clear the focus lift, or the card gets clipped. */
+/* The track is its own scrollport, so it clips the focus lift of the cards at
+   its edges. `scale(1.12)` bleeds 6% of the card past each side and the ring
+   adds 4px more, so the padding has to cover both — and a matching negative
+   margin keeps the first card aligned with the shelf title. */
 .shelf__track {
   display: flex;
   gap: 26px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 26px var(--gutter) 30px 8px;
-  margin-left: -8px;
+  padding: 30px var(--gutter) 34px 28px;
+  margin-left: -28px;
   scroll-behavior: smooth;
 }
 
@@ -530,6 +554,163 @@ select {
   color: #000;
   transform: scale(1.06);
   box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55);
+}
+
+/* ---------- Filter bar ---------- */
+
+.filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  /* Room for the focus lift so nothing clips against the grid above/below. */
+  padding: 6px 0 10px;
+  margin-bottom: 16px;
+}
+
+/* Separates "how it is shown" (sort/group) from "what is shown" (filters). */
+.filterbar__sep {
+  width: 1px;
+  height: 32px;
+  background: var(--line);
+  margin: 0 10px;
+}
+
+.fctl-wrap {
+  position: relative;
+}
+
+.fctl {
+  height: 56px;
+  padding: 0 20px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  transition: transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease),
+    box-shadow 180ms var(--ease);
+}
+
+.fctl--on {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Keeps the trigger visibly "held" while its dropdown is showing. */
+.select--open {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.fctl--focused {
+  background: #fff;
+  color: #000;
+  transform: scale(1.05);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55);
+}
+
+/* The label stays quiet so the chosen value reads first. */
+.fctl__label {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.fctl--focused .fctl__label {
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.fctl__caret {
+  opacity: 0.5;
+  margin-left: -2px;
+}
+
+/* Accent stays legible on both the dark and the inverted focused background,
+   so "this control is filtering" survives the focus state. */
+.fctl__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-right: -2px;
+}
+
+.checkchip__box {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 2px solid currentColor;
+  opacity: 0.45;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: -4px;
+}
+
+.checkchip.fctl--on .checkchip__box {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  opacity: 1;
+}
+
+.clearbtn {
+  background: none;
+  color: var(--text-dim);
+}
+
+/* ---------- Filter dropdown ---------- */
+
+.menu {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 0;
+  z-index: 40;
+  min-width: 300px;
+  max-height: 430px;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--bg-elevated);
+  box-shadow: var(--lift);
+}
+
+.menu::-webkit-scrollbar {
+  width: 0;
+}
+
+.menu__item {
+  height: 54px;
+  padding: 0 14px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--text-dim);
+  white-space: nowrap;
+  transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+
+.menu__item--checked {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.menu__item--focused {
+  background: #fff;
+  color: #000;
+}
+
+.menu__check {
+  width: 20px;
+  flex: none;
+  color: var(--accent);
+  display: inline-flex;
 }
 
 /* ---------- Buttons ---------- */
@@ -690,6 +871,86 @@ select {
   overflow: hidden;
 }
 
+.details__file {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  max-width: 1020px;
+  margin: -6px 0 22px;
+  font-size: 15px;
+  color: var(--text-faint);
+}
+
+.details__file-label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.details__file-name {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.details__file-more {
+  flex: 0 0 auto;
+}
+
+/* Wrong-match warning: pressable, opens the metadata editor. */
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  max-width: 780px;
+  padding: 16px 22px;
+  margin-bottom: 30px;
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  transition: transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease),
+    box-shadow 180ms var(--ease);
+}
+
+.notice--focused {
+  background: #fff;
+  color: #000;
+  transform: scale(1.02);
+  box-shadow: var(--lift);
+}
+
+.notice__icon {
+  font-size: 22px;
+  line-height: 1.3;
+  color: #ffd60a;
+}
+
+.notice--focused .notice__icon {
+  color: #a86800;
+}
+
+.notice__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.notice__title {
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.notice__text {
+  font-size: 16px;
+  color: var(--text-dim);
+}
+
+.notice--focused .notice__text {
+  color: rgba(0, 0, 0, 0.65);
+}
+
 .details__actions {
   display: flex;
   flex-wrap: wrap;
@@ -810,6 +1071,20 @@ select {
   overflow: hidden;
 }
 
+.episode__file {
+  margin-top: 6px;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 14px;
+  color: var(--text-faint);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.episode--focused .episode__file {
+  color: rgba(0, 0, 0, 0.5);
+}
+
 /* ---------- Player ---------- */
 
 .player {
@@ -858,6 +1133,13 @@ select {
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.22);
   margin-bottom: 12px;
+}
+
+/* An 8px-tall bar is an unfair pointer target. */
+.player__bar::after {
+  content: '';
+  position: absolute;
+  inset: -16px 0;
 }
 
 .player__played {
@@ -950,25 +1232,308 @@ select {
   width: 680px;
 }
 
-/* Candidate rows in the "fix match" panel */
-.match {
+/* ---------- Metadata editor (full-screen sheet) ---------- */
+
+.editor {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
   display: flex;
-  gap: 16px;
-  padding: 12px;
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.editor__backdrop {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(40px) saturate(140%);
+  opacity: 0.25;
+  transform: scale(1.1);
+}
+
+.editor__sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 44px 60px 0;
+  background: linear-gradient(180deg, rgba(12, 12, 14, 0.92) 0%, rgba(0, 0, 0, 0.96) 100%);
+  backdrop-filter: blur(30px) saturate(180%);
+}
+
+.editor__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 30px;
+  padding-bottom: 26px;
+  border-bottom: 1px solid var(--line);
+}
+
+.editor__eyebrow {
+  font-size: 16px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.editor__title {
+  font-size: 38px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.editor__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 56px;
+  padding-top: 30px;
+}
+
+.editor__current {
+  flex: 0 0 300px;
+  width: 300px;
+  overflow: hidden;
+}
+
+.editor__label {
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+  color: var(--text-faint);
+  margin-bottom: 12px;
+}
+
+.editor__label--spaced {
+  margin-top: 26px;
+}
+
+.editor__poster {
+  width: 100%;
+  height: 450px;
+  border-radius: 14px;
+  object-fit: cover;
+  background: var(--bg-elevated);
+  box-shadow: var(--lift);
+}
+
+.editor__poster--empty,
+.match__poster--empty {
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  color: var(--text-faint);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.editor__current-title {
+  font-size: 24px;
+  font-weight: 650;
+  margin-top: 20px;
+  line-height: 1.25;
+}
+
+.editor__current-meta {
+  font-size: 17px;
+  color: var(--text-dim);
+  margin-top: 6px;
+}
+
+.editor__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.tag {
+  padding: 5px 14px;
+  border-radius: 20px;
+  font-size: 15px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-dim);
+}
+
+.tag--accent {
+  background: var(--accent-soft);
+  color: #fff;
+}
+
+.editor__file {
+  font-size: 15px;
+  color: var(--text-dim);
+  word-break: break-all;
+  line-height: 1.4;
+}
+
+.editor__work {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 4px 20px 40px 4px;
+}
+
+.editor__work::-webkit-scrollbar {
+  width: 0;
+}
+
+.editor__search {
+  display: grid;
+  grid-template-columns: 1fr 240px;
+  gap: 0 24px;
+  align-items: start;
+}
+
+.editor__quick {
   margin-bottom: 10px;
+  min-height: 8px;
+}
+
+.editor__results-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  margin: 22px 0 4px;
+}
+
+.editor__results-head .editor__label {
+  margin-bottom: 0;
+}
+
+.editor__hint-inline {
+  font-size: 15px;
+  color: var(--text-faint);
+}
+
+.editor__actions {
+  margin-top: 26px;
+}
+
+.editor__preview {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 22px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.editor__preview-poster {
+  flex: 0 0 60px;
+  width: 60px;
+  height: 90px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--bg-elevated);
+}
+
+.editor__preview-title {
+  font-size: 23px;
+  font-weight: 650;
+}
+
+.editor__preview-meta {
+  font-size: 17px;
+  color: var(--text-dim);
+}
+
+.editor__foot {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  height: 66px;
+  border-top: 1px solid var(--line);
+  font-size: 16px;
+  color: var(--text-faint);
+}
+
+.editor__key {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.editor__key--note {
+  margin-left: auto;
+}
+
+.editor__foot kbd {
+  font: inherit;
+  font-size: 14px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text);
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 22px 26px;
+  margin: 18px 0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 17px;
+  color: var(--text-dim);
+}
+
+.notice strong {
+  font-size: 21px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.notice--error {
+  background: rgba(255, 69, 58, 0.14);
+}
+
+.notice--error strong {
+  color: var(--danger);
+}
+
+.notice .btn {
+  margin-top: 8px;
+}
+
+/* Candidate cards in the metadata editor */
+.matches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+  gap: 14px;
+  padding: 10px 0;
+}
+
+.matches--stale {
+  opacity: 0.45;
+}
+
+.match {
+  position: relative;
+  display: flex;
+  gap: 18px;
+  padding: 14px;
   border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.05);
   transition: transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease);
 }
 
 .match--current {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .match--focused {
   background: #fff;
   color: #000;
-  transform: scale(1.02);
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+  transform: scale(1.03);
+  box-shadow: var(--lift);
+  z-index: 2;
 }
 
 .match--focused .match__meta,
@@ -976,13 +1541,18 @@ select {
   color: rgba(0, 0, 0, 0.65);
 }
 
+.match--focused .match__badge {
+  background: rgba(0, 0, 0, 0.14);
+  color: #000;
+}
+
 .match__poster {
-  flex: 0 0 78px;
-  width: 78px;
-  height: 117px;
-  border-radius: 6px;
+  flex: 0 0 86px;
+  width: 86px;
+  height: 129px;
+  border-radius: 8px;
   object-fit: cover;
-  background: #1c2330;
+  background: var(--bg-elevated);
 }
 
 .match__body {
@@ -990,14 +1560,16 @@ select {
 }
 
 .match__title {
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.25;
+  padding-right: 70px;
 }
 
 .match__meta {
   font-size: 15px;
   color: var(--text-faint);
-  margin-bottom: 6px;
+  margin: 4px 0 8px;
 }
 
 .match__overview {
@@ -1007,6 +1579,154 @@ select {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.match__overview--empty {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+.match__badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 3px 12px;
+  border-radius: 20px;
+  font-size: 14px;
+  background: var(--accent-soft);
+  color: #fff;
+}
+
+.match--ghost {
+  pointer-events: none;
+}
+
+.ghost {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  margin-bottom: 10px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.06) 25%,
+    rgba(255, 255, 255, 0.14) 37%,
+    rgba(255, 255, 255, 0.06) 63%
+  );
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+.ghost--title {
+  height: 22px;
+  width: 65%;
+}
+
+.ghost--meta {
+  width: 45%;
+}
+
+.ghost--line {
+  width: 100%;
+}
+
+.ghost--short {
+  width: 70%;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+/* Confirmation over the editor: shows what the change replaces. */
+.confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 40px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.confirm__card {
+  width: 720px;
+  max-width: 100%;
+  padding: 38px 42px;
+  border-radius: 22px;
+  background: var(--bg-elevated);
+  box-shadow: var(--lift);
+  text-align: center;
+}
+
+.confirm__card--busy {
+  width: 420px;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+
+.confirm__title {
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.confirm__text {
+  font-size: 18px;
+  color: var(--text-dim);
+  margin-top: 10px;
+}
+
+.confirm__diff {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+  margin: 28px 0 6px;
+}
+
+.confirm__side {
+  width: 190px;
+}
+
+.confirm__side .editor__label {
+  margin-bottom: 10px;
+}
+
+.confirm__poster {
+  width: 130px;
+  height: 195px;
+  margin: 0 auto;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #000;
+}
+
+.confirm__name {
+  font-size: 19px;
+  font-weight: 600;
+  margin-top: 12px;
+  line-height: 1.25;
+}
+
+.confirm__meta {
+  font-size: 16px;
+  color: var(--text-faint);
+}
+
+.confirm__arrow {
+  font-size: 32px;
+  color: var(--text-faint);
+}
+
+.confirm__actions {
+  justify-content: center;
+  margin-top: 26px;
 }
 
 .panel__title {

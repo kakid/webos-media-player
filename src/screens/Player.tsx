@@ -3,8 +3,8 @@ import {
   pause as pauseNavigation,
   resume as resumeNavigation,
   setFocus,
-  useFocusable,
 } from '@noriginmedia/norigin-spatial-navigation';
+import { useFocusable } from '../platform/focus';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button, Option } from '../components/ui';
@@ -167,6 +167,19 @@ export function Player() {
     navigate(-1);
   }, [navigate, persist]);
 
+  /** Pointer seek: jump straight to the clicked spot on the progress bar. */
+  const seekTo = useCallback(
+    (ratio: number) => {
+      const element = videoRef.current;
+      if (!element?.duration) return;
+      window.clearTimeout(seekTimer.current);
+      setPendingSeek(null);
+      element.currentTime = clamp(ratio, 0, 1) * element.duration;
+      bumpOsd();
+    },
+    [bumpOsd],
+  );
+
   // --- Remote key handling ----------------------------------------------
 
   useEffect(() => {
@@ -240,7 +253,7 @@ export function Player() {
   const percent = duration ? clamp((displayPosition / duration) * 100, 0, 100) : 0;
 
   return (
-    <div className="player">
+    <div className="player" onMouseMove={bumpOsd}>
       <video
         ref={videoRef}
         className="player__video"
@@ -248,6 +261,7 @@ export function Player() {
         autoPlay
         playsInline
         preload="auto"
+        onClick={togglePlay}
         onLoadedMetadata={(event) => {
           const element = event.currentTarget;
           setDuration(element.duration * 1000);
@@ -311,7 +325,13 @@ export function Player() {
         <div className="player__title">{title.primary}</div>
         {title.secondary && <div className="player__subtitle">{title.secondary}</div>}
 
-        <div className="player__bar">
+        <div
+          className="player__bar"
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            seekTo((event.clientX - rect.left) / rect.width);
+          }}
+        >
           <div className="player__buffered" style={{ width: `${duration ? (buffered / duration) * 100 : 0}%` }} />
           <div className="player__played" style={{ width: `${percent}%` }} />
           <div className="player__knob" style={{ left: `${percent}%` }} />
@@ -323,9 +343,18 @@ export function Player() {
         </div>
 
         <div className="player__controls">
-          <span className="chip">{playing ? '⏸ OK to pause' : '▶ OK to play'}</span>
-          <span className="chip">◀ ▶ seek {seekStep}s</span>
-          <span className="chip">🟡 Audio &amp; subtitles</span>
+          <button className="chip" onClick={togglePlay}>
+            {playing ? '⏸ OK to pause' : '▶ OK to play'}
+          </button>
+          <button className="chip" onClick={() => nudge(-seekStep)}>
+            ◀ -{seekStep}s
+          </button>
+          <button className="chip" onClick={() => nudge(seekStep)}>
+            ▶ +{seekStep}s
+          </button>
+          <button className="chip" onClick={() => setPanel('tracks')}>
+            🟡 Audio &amp; subtitles
+          </button>
           {upNext && (
             <span className="chip">
               Up next: S{pad(upNext.seasonNumber)}E{pad(upNext.episodeNumber)}

@@ -136,6 +136,8 @@ export function unsortedCards(data: LibraryData, filter: LibraryFilter = {}, sor
   for (const video of data.videos) {
     if (video.movieId || video.seriesId) continue;
     const title = video.guessedTitle || video.fileName;
+    if (filter.resolution && video.tech.resolution !== filter.resolution) continue;
+    if (filter.unwatchedOnly && isWatched(data.progress.get(video.id))) continue;
     if (!matches(filter, { genres: [], year: video.guessedYear, title })) continue;
 
     addedAt.set(video.id, video.addedAt);
@@ -303,6 +305,25 @@ export function facetsOf(data: LibraryData, scope: 'movies' | 'series' | 'all'):
     genres: [...genres].sort(),
     decades: [...decades].sort((a, b) => b - a),
     resolutions: [...resolutions].sort().reverse(),
+  };
+}
+
+/**
+ * Drops filter values the library no longer offers. Filters are remembered
+ * across reloads, so a rescan could otherwise leave you staring at an empty
+ * grid filtered by a genre that has since disappeared.
+ */
+export function pruneFilter(filter: LibraryFilter, facets: Facets): LibraryFilter {
+  const staleGenre = filter.genre !== undefined && !facets.genres.includes(filter.genre);
+  const staleDecade = filter.decade !== undefined && !facets.decades.includes(filter.decade);
+  const staleResolution = filter.resolution !== undefined && !facets.resolutions.includes(filter.resolution);
+  if (!staleGenre && !staleDecade && !staleResolution) return filter;
+
+  return {
+    ...filter,
+    genre: staleGenre ? undefined : filter.genre,
+    decade: staleDecade ? undefined : filter.decade,
+    resolution: staleResolution ? undefined : filter.resolution,
   };
 }
 

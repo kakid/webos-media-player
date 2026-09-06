@@ -1,4 +1,5 @@
-import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { FocusContext } from '@noriginmedia/norigin-spatial-navigation';
+import { useFocusable } from '../platform/focus';
 import { useEffect, useState } from 'react';
 import type { LibraryCard } from '../types';
 import { Poster } from './Poster';

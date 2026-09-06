@@ -1,27 +1,15 @@
-import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
-import { useMemo, useState } from 'react';
+import { FocusContext } from '@noriginmedia/norigin-spatial-navigation';
+import { useFocusable } from '../platform/focus';
+import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Grid, Shelf } from '../components/Shelf';
-import { Chip } from '../components/ui';
+import { LibraryFilterBar, activeFilterCount, activeFilterLabels } from '../components/FilterBar';
 import { useLibrary } from '../library/store';
-import { facetsOf, movieCards, seriesCards, unsortedCards } from '../library/grouping';
-import type { LibraryCard, LibraryFilter, SortKey } from '../types';
+import { facetsOf, movieCards, pruneFilter, seriesCards, unsortedCards } from '../library/grouping';
+import { useLibraryView } from '../library/view';
+import type { GroupBy, LibraryCard } from '../types';
 
 type Scope = 'movies' | 'series' | 'videos';
-type GroupBy = 'none' | 'genre' | 'decade';
-
-const SORTS: Array<{ key: SortKey; label: string }> = [
-  { key: 'title', label: 'A–Z' },
-  { key: 'year', label: 'Year' },
-  { key: 'rating', label: 'Rating' },
-  { key: 'added', label: 'Recently added' },
-];
-
-const GROUPS: Array<{ key: GroupBy; label: string }> = [
-  { key: 'none', label: 'All' },
-  { key: 'genre', label: 'By genre' },
-  { key: 'decade', label: 'By decade' },
-];
 
 const TITLES: Record<Scope, string> = {
   movies: 'Movies',
@@ -29,13 +17,17 @@ const TITLES: Record<Scope, string> = {
   videos: 'All videos',
 };
 
+const NOUNS: Record<Scope, [one: string, many: string]> = {
+  movies: ['movie', 'movies'],
+  series: ['show', 'shows'],
+  videos: ['video', 'videos'],
+};
+
 export function Library({ scope }: { scope: Scope }) {
   const navigate = useNavigate();
   const data = useLibrary();
 
-  const [sort, setSort] = useState<SortKey>('title');
-  const [group, setGroup] = useState<GroupBy>('none');
-  const [filter, setFilter] = useState<LibraryFilter>({});
+  const [{ sort, group, filter }, setView] = useLibraryView(scope);
 
   const { ref, focusKey } = useFocusable({ focusKey: 'SCREEN', trackChildren: true, saveLastFocusedChild: true });
 
@@ -44,13 +36,31 @@ export function Library({ scope }: { scope: Scope }) {
     [data, scope],
   );
 
+  useEffect(() => {
+    if (!data.loaded) return;
+    const pruned = pruneFilter(filter, facets);
+    if (pruned !== filter) setView({ filter: pruned });
+  }, [data.loaded, facets, filter, setView]);
+
   const cards = useMemo(() => {
     if (scope === 'movies') return movieCards(data, filter, sort);
     if (scope === 'series') return seriesCards(data, filter, sort);
     return unsortedCards(data, filter, sort);
   }, [data, filter, sort, scope]);
 
+  const total = useMemo(() => {
+    if (scope === 'movies') return movieCards(data).length;
+    if (scope === 'series') return seriesCards(data).length;
+    return unsortedCards(data).length;
+  }, [data, scope]);
+
   const grouped = useMemo(() => groupCards(cards, group, data), [cards, group, data]);
+
+  const noun = NOUNS[scope][total === 1 ? 0 : 1];
+  const filtered = activeFilterCount(filter) > 0;
+  const summary = filtered
+    ? `${cards.length} of ${total} ${noun} · ${activeFilterLabels(filter).join(' · ')}`
+    : `${total} ${noun}`;
 
   const open = (card: LibraryCard) => {
     if (card.type === 'movie') navigate(`/movie/${encodeURIComponent(card.id)}`);
@@ -58,75 +68,30 @@ export function Library({ scope }: { scope: Scope }) {
     else navigate(`/play/${encodeURIComponent(card.id)}`);
   };
 
-  const toggle = <K extends keyof LibraryFilter>(key: K, value: LibraryFilter[K]) =>
-    setFilter((current) => ({ ...current, [key]: current[key] === value ? undefined : value }));
-
   return (
     <FocusContext.Provider value={focusKey}>
       <div className="screen">
         <div className="screen__scroll" ref={ref as never}>
           <h1 className="screen__title">{TITLES[scope]}</h1>
-          <p className="screen__subtitle">{cards.length} items</p>
+          <p className="screen__subtitle">{summary}</p>
 
-          <div className="toolbar">
-            {SORTS.map((entry) => (
-              <Chip
-                key={entry.key}
-                label={entry.label}
-                active={sort === entry.key}
-                onPress={() => setSort(entry.key)}
-              />
-            ))}
-          </div>
-
-          {scope !== 'videos' && (
-            <div className="toolbar">
-              {GROUPS.map((entry) => (
-                <Chip
-                  key={entry.key}
-                  label={entry.label}
-                  active={group === entry.key}
-                  onPress={() => setGroup(entry.key)}
-                />
-              ))}
-              <Chip
-                label={filter.unwatchedOnly ? '● Unwatched' : '○ Unwatched'}
-                active={!!filter.unwatchedOnly}
-                onPress={() => toggle('unwatchedOnly', filter.unwatchedOnly ? undefined : true)}
-              />
-            </div>
-          )}
-
-          {facets.genres.length > 0 && (
-            <div className="toolbar">
-              {facets.genres.map((genre) => (
-                <Chip
-                  key={genre}
-                  label={genre}
-                  active={filter.genre === genre}
-                  onPress={() => toggle('genre', genre)}
-                />
-              ))}
-            </div>
-          )}
-
-          {facets.resolutions.length > 1 && (
-            <div className="toolbar">
-              {facets.resolutions.map((resolution) => (
-                <Chip
-                  key={resolution}
-                  label={resolution}
-                  active={filter.resolution === resolution}
-                  onPress={() => toggle('resolution', resolution)}
-                />
-              ))}
-            </div>
-          )}
+          <LibraryFilterBar
+            scope={scope}
+            facets={facets}
+            sort={sort}
+            onSortChange={(next) => setView({ sort: next })}
+            group={group}
+            onGroupChange={(next) => setView({ group: next })}
+            filter={filter}
+            onFilterChange={(next) => setView({ filter: next })}
+          />
 
           {cards.length === 0 ? (
             <div className="empty">
-              <strong>Nothing here</strong>
-              Try clearing the filters, or run a scan from Settings.
+              <strong>{filtered ? 'No matches' : 'Nothing here yet'}</strong>
+              {filtered
+                ? 'No title matches every filter. Use “Clear filters” above to see everything again.'
+                : 'Run a scan from Settings to add a source and build your library.'}
             </div>
           ) : group === 'none' ? (
             <Grid cards={cards} onSelect={open} />
@@ -141,6 +106,8 @@ export function Library({ scope }: { scope: Scope }) {
   );
 }
 
+const UNKNOWN_YEAR = 'Unknown year';
+
 function groupCards(
   cards: LibraryCard[],
   group: GroupBy,
@@ -153,8 +120,9 @@ function groupCards(
     buckets.set(label, [...(buckets.get(label) ?? []), card]);
 
   for (const card of cards) {
-    if (group === 'decade') {
-      push(card.year ? `${Math.floor(card.year / 10) * 10}s` : 'Unknown year', card);
+    if (group === 'decade' || group === 'year') {
+      if (!card.year) push(UNKNOWN_YEAR, card);
+      else push(group === 'year' ? String(card.year) : `${Math.floor(card.year / 10) * 10}s`, card);
       continue;
     }
     const genres =
@@ -163,7 +131,15 @@ function groupCards(
     else genres.forEach((genre) => push(genre, card));
   }
 
+  const newestFirst = group === 'decade' || group === 'year';
+
   return [...buckets.entries()]
     .map(([label, bucketCards]) => ({ label, cards: bucketCards }))
-    .sort((a, b) => (group === 'decade' ? b.label.localeCompare(a.label) : a.label.localeCompare(b.label)));
+    .sort((a, b) => {
+      if (a.label === UNKNOWN_YEAR) return 1;
+      if (b.label === UNKNOWN_YEAR) return -1;
+      return newestFirst
+        ? b.label.localeCompare(a.label, undefined, { numeric: true })
+        : a.label.localeCompare(b.label);
+    });
 }
