@@ -1,6 +1,6 @@
 {
-  "id": "com.novaos.player",
-  "title": "NovaOS Player",
+  "id": "com.vitrine.player",
+  "title": "Vitrine",
   "main": "index.html",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",

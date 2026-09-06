@@ -127,7 +127,7 @@ export function TabRail() {
       >
         <div className="tabrail__brand">
           <span className="tabrail__logo">▶</span>
-          <span className="tab__label">NovaOS</span>
+          <span className="tab__label">Vitrine</span>
         </div>
 
         {ENTRIES.map((entry) => (

@@ -1,7 +1,8 @@
-# NovaOS Player
+# Vitrine
 
-A Nova-Video-Player-style media browser for LG webOS TVs: poster wall, movie/series
-grouping, TMDB metadata, season/episode navigation and a remote-friendly player.
+A poster-wall media browser for LG webOS TVs, in the spirit of Nova Video Player:
+movie/series grouping, TMDB metadata, season/episode navigation and a
+remote-friendly player.
 
 Built as a plain web app (React + TypeScript + Vite) with spatial navigation, so it
 packages into a `.ipk` and runs on the TV, but also runs in a desktop browser with
@@ -142,7 +143,7 @@ ares-device --system-info --device tv # should print modelName / sdkVersion
 npm run webos:deploy
 ```
 
-That runs the build, packages `dist/` into `out/com.novaos.player_0.1.0_all.ipk`,
+That runs the build, packages `dist/` into `out/com.vitrine.player_0.1.0_all.ipk`,
 installs it and launches it. Individual steps are also available:
 
 ```bash

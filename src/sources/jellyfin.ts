@@ -11,7 +11,7 @@ import type {
   SubtitleTrack,
 } from './types';
 
-const CLIENT = 'NovaOS Player';
+const CLIENT = 'Vitrine';
 const VERSION = '0.1.0';
 const PAGE_SIZE = 200;
 
