@@ -244,7 +244,7 @@ function ClearButton({ onPress }: { onPress: () => void }) {
 
 const SORT_OPTIONS: FilterOption[] = [
   { value: 'title', label: 'A–Z' },
-  { value: 'year', label: 'Newest first' },
+  { value: 'released', label: 'Release date' },
   { value: 'rating', label: 'Top rated' },
   { value: 'added', label: 'Recently added' },
 ];

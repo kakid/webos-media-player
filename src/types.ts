@@ -130,6 +130,8 @@ export interface LibraryCard {
   posterUrl?: string;
   backdropUrl?: string;
   year?: number;
+  /** ISO date (YYYY-MM-DD) when known, for date-accurate sorting. */
+  releaseDate?: string;
   rating?: number;
   progressPct?: number;
   badge?: string;
@@ -137,7 +139,7 @@ export interface LibraryCard {
   unwatched?: number;
 }
 
-export type SortKey = 'title' | 'year' | 'added' | 'rating';
+export type SortKey = 'title' | 'released' | 'added' | 'rating';
 
 export type GroupBy = 'none' | 'genre' | 'decade' | 'year';
 

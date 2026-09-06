@@ -26,15 +26,21 @@ type Views = Record<LibraryScope, LibraryView>;
 
 const DEFAULTS: Views = { movies: DEFAULT_VIEW, series: DEFAULT_VIEW, videos: DEFAULT_VIEW };
 
+/** The old year-only sort became the date-accurate one. */
+function migrate(view?: LibraryView): LibraryView {
+  const merged = { ...DEFAULT_VIEW, ...view };
+  return (merged.sort as string) === 'year' ? { ...merged, sort: 'released' } : merged;
+}
+
 function load(): Views {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULTS;
     const saved = JSON.parse(raw) as Partial<Views>;
     return {
-      movies: { ...DEFAULT_VIEW, ...saved.movies },
-      series: { ...DEFAULT_VIEW, ...saved.series },
-      videos: { ...DEFAULT_VIEW, ...saved.videos },
+      movies: migrate(saved.movies),
+      series: migrate(saved.series),
+      videos: migrate(saved.videos),
     };
   } catch {
     return DEFAULTS;

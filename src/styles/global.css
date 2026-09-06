@@ -501,8 +501,8 @@ select {
   gap: 26px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 30px var(--gutter) 34px 28px;
-  margin-left: -28px;
+  padding: 30px var(--gutter) 34px 36px;
+  margin-left: -36px;
   scroll-behavior: smooth;
 }
 

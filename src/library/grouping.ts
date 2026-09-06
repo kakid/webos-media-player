@@ -39,11 +39,25 @@ function matches(filter: LibraryFilter, card: { genres: string[]; year?: number;
   return true;
 }
 
+/** Sortable key that degrades to the year (then to nothing) when no exact date is known. */
+function releaseKey(card: LibraryCard): string {
+  if (card.releaseDate) return card.releaseDate;
+  return card.year ? `${card.year}-00-00` : '';
+}
+
+/** A show's premiere = the air date of its earliest real season. */
+function premiereDate(show: SeriesRecord): string | undefined {
+  return show.seasons
+    .filter((season) => season.number > 0 && season.airDate)
+    .map((season) => season.airDate as string)
+    .sort()[0];
+}
+
 function sortCards(cards: LibraryCard[], key: SortKey, addedAt: Map<string, number>): LibraryCard[] {
   const sorted = cards.slice();
   switch (key) {
-    case 'year':
-      sorted.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title));
+    case 'released':
+      sorted.sort((a, b) => releaseKey(b).localeCompare(releaseKey(a)) || a.title.localeCompare(b.title));
       break;
     case 'rating':
       sorted.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.title.localeCompare(b.title));
@@ -80,6 +94,7 @@ export function movieCards(data: LibraryData, filter: LibraryFilter = {}, sort: 
       posterUrl: movie.posterUrl,
       backdropUrl: movie.backdropUrl,
       year: movie.year,
+      releaseDate: movie.releaseDate,
       rating: movie.rating,
       progressPct: pct(progress),
       badge: video.tech.resolution,
@@ -114,6 +129,7 @@ export function seriesCards(data: LibraryData, filter: LibraryFilter = {}, sort:
       posterUrl: show.posterUrl,
       backdropUrl: show.backdropUrl,
       year: show.year,
+      releaseDate: premiereDate(show),
       rating: show.rating,
     });
   }
