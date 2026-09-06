@@ -51,40 +51,95 @@ function encodePng(width, height, rgba) {
   ]);
 }
 
-// Rounded-rect indigo gradient tile with a white play triangle.
+// App mark: a "vitrine" (display case) framing a play glyph, on a blue-indigo tile.
+// Shapes are sampled 4x4 per pixel so the curves stay clean at 80px.
+const STOPS = [
+  [0.0, [74, 163, 255]], // #4AA3FF
+  [0.46, [10, 132, 255]], // #0A84FF
+  [1.0, [94, 92, 230]], // #5E5CE6
+];
+
+function gradient(t) {
+  let i = 1;
+  while (i < STOPS.length - 1 && t > STOPS[i][0]) i++;
+  const [t0, c0] = STOPS[i - 1];
+  const [t1, c1] = STOPS[i];
+  const k = Math.min(Math.max((t - t0) / (t1 - t0), 0), 1);
+  return [c0[0] + (c1[0] - c0[0]) * k, c0[1] + (c1[1] - c0[1]) * k, c0[2] + (c1[2] - c0[2]) * k];
+}
+
+/** Signed distance to a rounded rectangle: negative inside, positive outside. */
+function roundRectDistance(x, y, cx, cy, halfW, halfH, radius) {
+  const dx = Math.abs(x - cx) - (halfW - radius);
+  const dy = Math.abs(y - cy) - (halfH - radius);
+  const outside = Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
+  return outside + Math.min(Math.max(dx, dy), 0) - radius;
+}
+
 function drawIcon(size) {
   const px = Buffer.alloc(size * size * 4);
-  const radius = size * 0.22;
-  const cx = size * 0.54;
-  const cy = size / 2;
-  const tri = size * 0.24;
+  const samples = 4;
+  const step = 1 / samples;
 
-  const insideRoundRect = (x, y) => {
-    const dx = Math.max(radius - x, 0, x - (size - radius));
-    const dy = Math.max(radius - y, 0, y - (size - radius));
-    return dx * dx + dy * dy <= radius * radius;
+  const half = size / 2;
+  const tileRadius = size * 0.225;
+
+  const frameInset = size * 0.205;
+  const frameHalf = half - frameInset;
+  const frameRadius = size * 0.125;
+  const strokeHalf = size * 0.024;
+
+  // Play triangle, optically centred (a triangle's visual centre sits left of its bbox centre).
+  const triHeight = size * 0.27;
+  const triWidth = triHeight * 0.88;
+  const triLeft = half - triWidth * 0.42;
+
+  const inTriangle = (x, y) => {
+    const lx = x - triLeft;
+    if (lx < 0 || lx > triWidth) return false;
+    return Math.abs(y - half) <= (triHeight / 2) * (1 - lx / triWidth);
   };
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4;
-      if (!insideRoundRect(x + 0.5, y + 0.5)) continue;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
 
-      const t = (x / size) * 0.5 + (y / size) * 0.5;
-      let r = Math.round(88 + t * 40);
-      let g = Math.round(56 + t * 30);
-      let b = Math.round(196 + t * 40);
+      for (let sy = 0; sy < samples; sy++) {
+        for (let sx = 0; sx < samples; sx++) {
+          const px0 = x + (sx + 0.5) * step;
+          const py0 = y + (sy + 0.5) * step;
+          if (roundRectDistance(px0, py0, half, half, half, half, tileRadius) > 0) continue;
 
-      // Play triangle pointing right.
-      const localX = x - (cx - tri * 0.55);
-      const halfHeight = tri * (1 - localX / (tri * 1.5));
-      if (localX >= 0 && localX <= tri * 1.5 && Math.abs(y - cy) <= halfHeight) {
-        r = g = b = 255;
+          let [cr, cg, cb] = gradient((px0 / size) * 0.45 + (py0 / size) * 0.55);
+          // Light falls from the top-left, as on the in-app logo.
+          const lift = Math.max(0, 1 - (px0 + py0) / (size * 1.2)) * 26;
+          cr = Math.min(255, cr + lift);
+          cg = Math.min(255, cg + lift);
+          cb = Math.min(255, cb + lift);
+
+          const onFrame = Math.abs(roundRectDistance(px0, py0, half, half, frameHalf, frameHalf, frameRadius)) <= strokeHalf;
+          if (onFrame || inTriangle(px0, py0)) {
+            cr = 255;
+            cg = 255;
+            cb = 255;
+          }
+
+          r += cr;
+          g += cg;
+          b += cb;
+          a += 1;
+        }
       }
-      px[i] = r;
-      px[i + 1] = g;
-      px[i + 2] = b;
-      px[i + 3] = 255;
+
+      if (!a) continue;
+      const i = (y * size + x) * 4;
+      px[i] = Math.round(r / a);
+      px[i + 1] = Math.round(g / a);
+      px[i + 2] = Math.round(b / a);
+      px[i + 3] = Math.round((a / (samples * samples)) * 255);
     }
   }
   return encodePng(size, size, px);

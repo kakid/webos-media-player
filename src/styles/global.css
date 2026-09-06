@@ -180,15 +180,63 @@ select {
 }
 
 .tabrail__logo {
-  width: 42px;
-  height: 42px;
-  flex: 0 0 42px;
-  border-radius: 12px;
-  background: linear-gradient(160deg, #4aa3ff, #0a84ff);
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  border-radius: 14px;
+  background: linear-gradient(150deg, #4aa3ff 0%, #0a84ff 46%, #5e5ce6 100%);
   display: grid;
   place-items: center;
-  font-size: 18px;
   color: #fff;
+  box-shadow: 0 8px 20px rgba(10, 132, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: box-shadow 280ms var(--ease), transform 280ms var(--ease);
+}
+
+.tabrail--open .tabrail__logo {
+  transform: scale(1.04);
+  box-shadow: 0 12px 28px rgba(10, 132, 255, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+/* Like .tab__label, the wordmark lives outside the collapsed rail so it never
+   changes the brand block's box — only its visibility. */
+.tabrail__wordmark {
+  position: absolute;
+  left: var(--rail-w);
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  opacity: 0;
+  transform: translate(-10px, -50%);
+  transition: opacity 220ms var(--ease), transform 280ms var(--ease);
+  pointer-events: none;
+}
+
+.tabrail--open .tabrail__wordmark {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+.tabrail__name {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.005em;
+  color: var(--text);
+  background: linear-gradient(100deg, #ffffff 30%, #a8c8ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.tabrail__tagline {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
 }
 
 .tab {
@@ -756,6 +804,11 @@ select {
 .btn--block {
   width: 100%;
   justify-content: flex-start;
+}
+
+.btn--disabled {
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 /* ---------- Details ---------- */
@@ -1800,6 +1853,11 @@ select {
   width: 0;
 }
 
+.settings__nav--locked {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
 .settings__title {
   font-size: 40px;
   font-weight: 700;
@@ -1821,8 +1879,10 @@ select {
 
 .catitem__icon {
   flex: 0 0 34px;
+  height: 26px;
+  display: grid;
+  place-items: center;
   font-size: 26px;
-  text-align: center;
 }
 
 .catitem__text {
@@ -2144,6 +2204,249 @@ select {
   align-items: center;
 }
 
+/* ---------- Source editor ----------
+   Two columns so the form never strands half the screen: fields on the left,
+   a permanent health/actions rail on the right. */
+
+.srcedit__head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.srcedit__icon {
+  flex: 0 0 60px;
+  height: 60px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+
+.srcedit__id {
+  flex: 1;
+  min-width: 0;
+}
+
+.srcedit__name {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.srcedit__kind {
+  font-size: 17px;
+  color: var(--text-faint);
+}
+
+.srcedit__keys {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 30px;
+  font-size: 16px;
+  color: var(--text-faint);
+}
+
+.srcedit__keys kbd {
+  font: inherit;
+  font-size: 14px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text);
+}
+
+.srcedit {
+  display: flex;
+  align-items: flex-start;
+  gap: 46px;
+}
+
+.srcedit__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.srcedit__aside {
+  flex: 0 0 380px;
+  width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Below a TV-sized viewport the two columns no longer both fit. */
+@media (max-width: 1500px) {
+  .srcedit {
+    flex-direction: column;
+    gap: 30px;
+  }
+
+  .srcedit__main,
+  .srcedit__aside {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 860px;
+  }
+}
+
+.srcedit__facts {
+  padding: 4px 18px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.srcedit__facts .kv:last-child {
+  border-bottom: none;
+}
+
+.srcedit__facts .kv > span:last-child {
+  max-width: 62%;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srcedit__problem {
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--text-dim);
+  padding: 0 4px;
+}
+
+.srcedit__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 14px;
+  background: rgba(255, 69, 58, 0.12);
+}
+
+/* Health at rest: reachability, not the enabled flag. */
+.srcstate {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 22px;
+  border-radius: 16px;
+  border-left: 4px solid var(--text-faint);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.srcstate__label {
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.srcstate__detail {
+  font-size: 16px;
+  color: var(--text-dim);
+  word-break: break-word;
+}
+
+.srcstate--ok {
+  border-left-color: var(--ok);
+}
+
+.srcstate--error {
+  border-left-color: var(--danger);
+}
+
+.healthpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex: 0 0 auto;
+  padding: 5px 15px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.healthpill > i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.healthpill--ok {
+  color: var(--ok);
+  background: rgba(50, 215, 75, 0.14);
+}
+
+.healthpill--error {
+  color: var(--danger);
+  background: rgba(255, 69, 58, 0.14);
+}
+
+/* Indexed-folder rows. Deliberately unlike the folder browser's rows, which
+   navigate on OK — these delete. */
+.folderrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 58px;
+  padding: 0 18px;
+  margin-bottom: 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  color: var(--text);
+  transition: transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease);
+}
+
+.folderrow__path {
+  flex: 1;
+  min-width: 0;
+  font-size: 19px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folderrow__action {
+  font-size: 15px;
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.folderrow__x {
+  font-size: 18px;
+  color: var(--text-faint);
+}
+
+.folderrow--focused {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+  transform: scale(1.02);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+}
+
+.folderrow--focused .folderrow__action,
+.folderrow--focused .folderrow__x {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.card__icon {
+  display: inline-flex;
+  vertical-align: -5px;
+  margin-right: 10px;
+  color: var(--text-dim);
+}
+
 .status {
   font-size: 17px;
   padding: 10px 0;
@@ -2181,6 +2484,14 @@ select {
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 800ms linear infinite;
+}
+
+.btn .spinner {
+  width: 22px;
+  height: 22px;
+  border: 3px solid currentColor;
+  border-top-color: transparent;
+  opacity: 0.7;
 }
 
 @keyframes spin {

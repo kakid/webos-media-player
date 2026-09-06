@@ -64,24 +64,28 @@ interface ButtonProps extends FocusOpts {
   onPress: () => void;
   variant?: 'default' | 'primary' | 'danger';
   block?: boolean;
+  disabled?: boolean;
   style?: CSSProperties;
 }
 
-export function Button({ children, onPress, variant = 'default', block, style, ...focus }: ButtonProps) {
+export function Button({ children, onPress, variant = 'default', block, disabled, style, ...focus }: ButtonProps) {
   const { ref, focused } = useFocusable({
     onEnterPress: onPress,
     onFocus: ({ node }) => scrollIntoView(node as HTMLElement),
     ...focus,
+    focusable: disabled ? false : focus.focusable,
   });
 
   return (
     <button
       ref={ref as never}
       style={style}
+      disabled={disabled}
       className={[
         'btn',
         variant !== 'default' ? `btn--${variant}` : '',
         block ? 'btn--block' : '',
+        disabled ? 'btn--disabled' : '',
         focused ? 'btn--focused' : '',
       ]
         .filter(Boolean)
@@ -134,6 +138,7 @@ export function Option({ label, detail, active, onPress, ...focus }: OptionProps
   return (
     <div
       ref={ref as never}
+      role="button"
       className={['option', active ? 'option--active' : '', focused ? 'option--focused' : ''].filter(Boolean).join(' ')}
       onClick={onPress}
     >

@@ -30,6 +30,16 @@ function Glyph({ d }: { d: string }) {
   );
 }
 
+/** App mark: a display case (vitrine) framing a play glyph. Mirrors the launcher icon. */
+function BrandMark() {
+  return (
+    <svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true">
+      <rect x="1.6" y="1.6" width="28.8" height="28.8" rx="6.1" fill="none" stroke="currentColor" strokeWidth={2.4} />
+      <path d="M11.1 9.4 22.8 16 11.1 22.6z" fill="currentColor" stroke="currentColor" strokeWidth={1.4} strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 const ENTRIES: TabEntry[] = [
   { path: '/', icon: <Glyph d="M3 10.5 12 3l9 7.5M5.5 9.5V20h13V9.5" />, label: 'Home' },
   { path: '/movies', icon: <Glyph d="M3 7.5h18V20H3zM3.5 7.5 6 3M9 7.5 11.5 3M14.5 7.5 17 3" />, label: 'Movies' },
@@ -126,8 +136,13 @@ export function TabRail() {
         className={['tabrail', hasFocusedChild ? 'tabrail--open' : ''].filter(Boolean).join(' ')}
       >
         <div className="tabrail__brand">
-          <span className="tabrail__logo">▶</span>
-          <span className="tab__label">Vitrine</span>
+          <span className="tabrail__logo">
+            <BrandMark />
+          </span>
+          <span className="tabrail__wordmark">
+            <span className="tabrail__name">Vitrine</span>
+            <span className="tabrail__tagline">Your media, on display</span>
+          </span>
         </div>
 
         {ENTRIES.map((entry) => (

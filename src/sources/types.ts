@@ -7,6 +7,10 @@ export interface SourceConfigBase {
   kind: SourceKind;
   label: string;
   enabled: boolean;
+  /** Outcome of the last connection check, so the UI can show health at rest. */
+  lastTestAt?: number;
+  lastTestOk?: boolean;
+  lastTestMessage?: string;
 }
 
 export interface JellyfinConfig extends SourceConfigBase {

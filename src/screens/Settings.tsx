@@ -1,7 +1,7 @@
 import { FocusContext, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Button, Chip, Field, Option, Toggle, scrollIntoView } from '../components/ui';
+import { Button, Chip, Field, Spinner, Toggle, scrollIntoView } from '../components/ui';
 import { DlnaDiscovery, DlnaFolderPicker } from '../components/DlnaSetup';
 import { newSourceId, hasBuiltinTmdbKey, useSettings } from '../library/settings';
 import { useIndexer } from '../library/indexer';
@@ -13,24 +13,46 @@ import { RemoteKey } from '../platform/keys';
 
 const PANE_KEY = 'SETTINGS_PANE';
 const NAV_KEY = 'SETTINGS_NAV';
+const KEEP_KEY = 'SETTINGS_KEEP_SOURCE';
 
-const SOURCE_ICONS: Record<SourceKind, string> = { jellyfin: '🧩', dlna: '📡', usb: '🔌' };
+/** Stroked glyphs rather than emoji: these sit on the white focus fill and must invert with it. */
+const SOURCE_PATHS: Record<SourceKind, string> = {
+  jellyfin:
+    'M12 3.4c3.9 0 7 1 7 2.2s-3.1 2.2-7 2.2-7-1-7-2.2 3.1-2.2 7-2.2M5 5.6v12.8c0 1.2 3.1 2.2 7 2.2s7-1 7-2.2V5.6M5 12c0 1.2 3.1 2.2 7 2.2s7-1 7-2.2',
+  dlna: 'M12 17.6h0M9.1 14.6a4.1 4.1 0 0 1 5.8 0M6.2 11.4a8.2 8.2 0 0 1 11.6 0M3.3 8.2a12.3 12.3 0 0 1 17.4 0',
+  usb: 'M9 3v4M15 3v4M7 7h10v6.5a5 5 0 0 1-10 0zM12 18.5V21',
+};
+
+const FOLDER_PATH = 'M3 6.2h5.6L10.6 8.8H21v9.6H3z';
+
+function SourceIcon({ kind, size }: { kind: SourceKind; size?: number }) {
+  return <Glyph d={SOURCE_PATHS[kind]} size={size} />;
+}
 
 type CategoryId = 'sources' | 'library' | 'metadata' | 'appearance' | 'playback' | 'about';
 
 interface Category {
   id: CategoryId;
-  icon: string;
+  icon: ReactNode;
   label: string;
 }
 
+/** Same stroked glyph language as the nav rail, so icons invert on the focused pill. */
+function Glyph({ d, size = 26 }: { d: string; size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 const CATEGORIES: Category[] = [
-  { id: 'sources', icon: '🗄', label: 'Media sources' },
-  { id: 'library', icon: '⟳', label: 'Library & scanning' },
-  { id: 'metadata', icon: '🎞', label: 'Metadata' },
-  { id: 'appearance', icon: '🎨', label: 'Appearance' },
-  { id: 'playback', icon: '▶', label: 'Playback' },
-  { id: 'about', icon: 'ℹ', label: 'About & reset' },
+  { id: 'sources', icon: <Glyph d="M4 4.5h16v6H4zM4 13.5h16v6H4zM7.5 7.5h0M7.5 16.5h0" />, label: 'Media sources' },
+  { id: 'library', icon: <Glyph d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1M20 3.5V8h-4.5" />, label: 'Library & scanning' },
+  { id: 'metadata', icon: <Glyph d="M3.5 5h17v14h-17zM8 5v14M16 5v14M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5" />, label: 'Metadata' },
+  { id: 'appearance', icon: <Glyph d="M4 20s.6-3.6 3.6-3.6c2.2 0 2.6-2 2.6-2M9.5 13.6 18.4 4.7a2.2 2.2 0 0 1 3.1 3.1l-8.9 8.9" />, label: 'Appearance' },
+  { id: 'playback', icon: <Glyph d="M12 3.2a8.8 8.8 0 1 0 0 17.6 8.8 8.8 0 0 0 0-17.6M10.4 8.4 15.6 12l-5.2 3.6z" />, label: 'Playback' },
+  { id: 'about', icon: <Glyph d="M12 3.2a8.8 8.8 0 1 0 0 17.6 8.8 8.8 0 0 0 0-17.6M12 11v6M12 7.4h0" />, label: 'About & reset' },
 ];
 
 const LANGUAGES = [
@@ -47,22 +69,57 @@ function blankSource(kind: SourceKind): SourceConfig {
   const base = { id: newSourceId(), enabled: true };
   switch (kind) {
     case 'jellyfin':
-      return { ...base, kind, label: 'Jellyfin', baseUrl: 'http://', username: '', password: '' } as JellyfinConfig;
+      return { ...base, kind, label: 'Jellyfin', baseUrl: '', username: '', password: '' } as JellyfinConfig;
     case 'dlna':
-      return { ...base, kind, label: 'DLNA server', descriptionUrl: 'http://' } as DlnaConfig;
+      return { ...base, kind, label: 'DLNA server', descriptionUrl: '' } as DlnaConfig;
     case 'usb':
       return { ...base, kind, label: 'USB drive' } as UsbConfig;
   }
 }
 
+/** Strips scheme, port-path and trailing path so long device URLs read as "192.168.1.68". */
+function hostOf(address: string): string {
+  const bare = address.trim().replace(/^[a-z]+:\/\//i, '');
+  return bare.split('/')[0] ?? '';
+}
+
+/** The one thing standing between this source and a working scan, if any. */
+function sourceProblem(source: SourceConfig): string | undefined {
+  if (!source.label.trim()) return 'Give this source a name so you can tell it apart in the list.';
+  switch (source.kind) {
+    case 'jellyfin':
+      if (!hostOf(source.baseUrl)) return 'Enter the server address, for example 192.168.1.10:8096.';
+      if (!source.username.trim()) return 'Enter the user name you sign in to Jellyfin with.';
+      return undefined;
+    case 'dlna':
+      if (!hostOf(source.descriptionUrl)) return 'Find the server on your network, or type its address in.';
+      return undefined;
+    case 'usb':
+      return undefined;
+  }
+}
+
+interface Health {
+  tone: 'ok' | 'error' | 'idle';
+  label: string;
+  detail?: string;
+}
+
+function sourceHealth(source: SourceConfig): Health {
+  if (!source.lastTestAt) return { tone: 'idle', label: 'Not checked yet', detail: 'Run a check to confirm it works.' };
+  if (source.lastTestOk) return { tone: 'ok', label: 'Reachable', detail: `Checked ${timeAgo(source.lastTestAt)}` };
+  return { tone: 'error', label: 'Cannot connect', detail: source.lastTestMessage };
+}
+
 function sourceSummary(source: SourceConfig): string {
   switch (source.kind) {
     case 'jellyfin':
-      return source.baseUrl;
-    case 'dlna':
-      return `${source.descriptionUrl}${
-        source.folders?.length ? ` · ${source.folders.length} folder(s)` : ' · whole server'
-      }`;
+      return hostOf(source.baseUrl) || 'No address yet';
+    case 'dlna': {
+      const host = hostOf(source.descriptionUrl) || 'No address yet';
+      const folders = source.folders?.length ?? 0;
+      return folders > 0 ? `${host} · ${folders} folder${folders === 1 ? '' : 's'}` : `${host} · whole server`;
+    }
     case 'usb':
       return 'Attached USB storage';
   }
@@ -119,14 +176,17 @@ function CategoryItem({
   category,
   hint,
   active,
+  locked,
   onSelect,
 }: {
   category: Category;
   hint: string;
   active: boolean;
+  locked: boolean;
   onSelect: () => void;
 }) {
   const { ref, focused } = useFocusable({
+    focusable: !locked,
     onEnterPress: () => setFocus(PANE_KEY),
     // The rail is a vertical list, so "right" always means "enter the pane".
     onArrowPress: (direction) => {
@@ -146,7 +206,7 @@ function CategoryItem({
       className={['catitem', active ? 'catitem--active' : '', focused ? 'catitem--focused' : '']
         .filter(Boolean)
         .join(' ')}
-      onClick={onSelect}
+      onClick={locked ? undefined : onSelect}
     >
       <span className="catitem__icon">{category.icon}</span>
       <span className="catitem__text">
@@ -159,198 +219,293 @@ function CategoryItem({
 
 /* ---------------- Source editor (sub-view) ---------------- */
 
+function FolderRow({ path, onRemove }: { path: string; onRemove: () => void }) {
+  const { ref, focused } = useFocusable({
+    onEnterPress: onRemove,
+    onFocus: ({ node }) => scrollIntoView(node as HTMLElement),
+  });
+
+  return (
+    <div
+      ref={ref as never}
+      role="button"
+      aria-label={`Stop indexing ${path}`}
+      className={['folderrow', focused ? 'folderrow--focused' : ''].filter(Boolean).join(' ')}
+      onClick={onRemove}
+    >
+      <Glyph d={FOLDER_PATH} size={22} />
+      <span className="folderrow__path">{path}</span>
+      <span className="folderrow__action">{focused ? 'Press OK to remove' : ''}</span>
+      <span className="folderrow__x" aria-hidden="true">
+        ✕
+      </span>
+    </div>
+  );
+}
+
 function SourceEditor({
   source,
+  isNew,
   onChange,
-  onDone,
   onDelete,
 }: {
   source: SourceConfig;
+  isNew: boolean;
   onChange: (next: SourceConfig) => void;
-  onDone: () => void;
   onDelete: () => void;
 }) {
-  const [status, setStatus] = useState<{ ok: boolean; message: string }>();
   const [testing, setTesting] = useState(false);
-  const [pane, setPane] = useState<'none' | 'discover' | 'browse'>('none');
+  const [pane, setPane] = useState<'none' | 'discover' | 'browse'>(
+    // Typing a URL with a D-pad keyboard is the worst path, so offer discovery first.
+    isNew && source.kind === 'dlna' ? 'discover' : 'none',
+  );
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const problem = sourceProblem(source);
+  const health = sourceHealth(source);
+
+  useEffect(() => {
+    if (confirmDelete) window.setTimeout(() => setFocus(KEEP_KEY), 0);
+  }, [confirmDelete]);
 
   const test = async () => {
     setTesting(true);
-    setStatus(undefined);
+    // The adapter caches tokens/control URLs as it goes; fold those into the draft
+    // instead of letting the draft overwrite them afterwards.
+    let resolved = source;
+    const adapter = createAdapter(source, (next) => {
+      resolved = next;
+    });
     try {
-      const message = await createAdapter(source).test();
-      setStatus({ ok: true, message });
+      const message = await adapter.test();
+      onChange({ ...resolved, lastTestAt: Date.now(), lastTestOk: true, lastTestMessage: message });
     } catch (error) {
-      setStatus({ ok: false, message: (error as Error).message });
+      onChange({ ...resolved, lastTestAt: Date.now(), lastTestOk: false, lastTestMessage: (error as Error).message });
     } finally {
       setTesting(false);
     }
   };
 
+  const folders = source.kind === 'dlna' ? (source.folders ?? []) : [];
+
   return (
     <>
-      <div className="pane__head">
-        <h2 className="pane__title">
-          {SOURCE_ICONS[source.kind]} {source.label || SOURCE_LABELS[source.kind]}
-        </h2>
-        <p className="pane__hint">{SOURCE_LABELS[source.kind]} · press Back to return to the list</p>
-      </div>
+      <header className="srcedit__head">
+        <span className="srcedit__icon">
+          <SourceIcon kind={source.kind} size={28} />
+        </span>
+        <span className="srcedit__id">
+          <h2 className="srcedit__name">{source.label || SOURCE_LABELS[source.kind]}</h2>
+          <p className="srcedit__kind">{SOURCE_LABELS[source.kind]}</p>
+        </span>
+        <span className={`healthpill healthpill--${health.tone}`}>
+          <i />
+          {health.label}
+        </span>
+      </header>
 
-      <Group title="Basics">
-        <Field label="Name" value={source.label} onChange={(label) => onChange({ ...source, label })} />
+      <p className="srcedit__keys">
+        <kbd>OK</kbd> change a value <span>·</span> <kbd>Back</kbd> done — changes are saved as you make them
+      </p>
 
-        {source.kind === 'jellyfin' && (
-          <>
-            <Field
-              label="Server address"
-              type="url"
-              placeholder="http://192.168.1.10:8096"
-              hint="Include the port — Jellyfin usually listens on 8096."
-              value={source.baseUrl}
-              onChange={(baseUrl) => onChange({ ...source, baseUrl, accessToken: undefined })}
-            />
-            <Field
-              label="Username"
-              value={source.username}
-              onChange={(username) => onChange({ ...source, username, accessToken: undefined })}
-            />
-            <Field
-              label="Password"
-              type="password"
-              value={source.password}
-              onChange={(password) => onChange({ ...source, password, accessToken: undefined })}
-            />
-          </>
-        )}
+      <div className="srcedit">
+        <div className="srcedit__main">
+          <Group title="Server">
+            {source.kind === 'dlna' && (
+              <>
+                <div className="row" style={{ marginBottom: 20 }}>
+                  <Button
+                    variant={hostOf(source.descriptionUrl) ? 'default' : 'primary'}
+                    onPress={() => setPane(pane === 'discover' ? 'none' : 'discover')}
+                  >
+                    Find servers on my network
+                  </Button>
+                </div>
 
-        {source.kind === 'dlna' && (
-          <Field
-            label="Server address"
-            type="url"
-            placeholder="192.168.1.68"
-            hint={
-              source.controlUrl
-                ? `Resolved to ${source.controlUrl}`
-                : 'An IP or hostname is enough — the usual DLNA locations are probed automatically.'
-            }
-            value={source.descriptionUrl}
-            onChange={(descriptionUrl) => onChange({ ...source, descriptionUrl, controlUrl: undefined })}
-          />
-        )}
+                {pane === 'discover' && (
+                  <DlnaDiscovery
+                    onClose={() => setPane('none')}
+                    onPick={(server) => {
+                      onChange({
+                        ...source,
+                        label: source.label === 'DLNA server' ? server.name : source.label,
+                        descriptionUrl: server.descriptionUrl,
+                        controlUrl: server.controlUrl,
+                        // Object IDs belong to whichever server issued them.
+                        folders: [],
+                        lastTestAt: undefined,
+                        lastTestOk: undefined,
+                        lastTestMessage: undefined,
+                      });
+                      setPane('browse');
+                    }}
+                  />
+                )}
 
-        {source.kind === 'usb' && (
-          <p className="group__hint">
-            Reads the video index the TV already built for attached drives. Retail firmware often blocks this for
-            third-party apps — if the test fails, share the drive over DLNA or Jellyfin instead.
-          </p>
-        )}
-      </Group>
+                <Field
+                  label="Address"
+                  type="url"
+                  placeholder="192.168.1.68"
+                  hint={
+                    source.controlUrl
+                      ? 'Confirmed — this server answered on this address.'
+                      : 'An IP address or hostname is enough; the usual DLNA locations are probed automatically.'
+                  }
+                  value={source.descriptionUrl}
+                  onChange={(descriptionUrl) => onChange({ ...source, descriptionUrl, controlUrl: undefined })}
+                />
+              </>
+            )}
 
-      {source.kind === 'dlna' && (
-        <Group
-          title="Folders to index"
-          hint={
-            (source.folders ?? []).length === 0
-              ? 'The whole server is indexed. Pick folders to narrow it down and speed up scans.'
-              : undefined
-          }
-        >
-          {source.folders?.map((folder) => (
-            <Option
-              key={folder.id}
-              label={`📁 ${folder.path}`}
-              detail="✕ Remove"
-              active
-              onPress={() =>
-                onChange({ ...source, folders: source.folders!.filter((other) => other.id !== folder.id) })
+            {source.kind === 'jellyfin' && (
+              <>
+                <Field
+                  label="Address"
+                  type="url"
+                  placeholder="192.168.1.10:8096"
+                  hint="Include the port — Jellyfin usually listens on 8096."
+                  value={source.baseUrl}
+                  onChange={(baseUrl) => onChange({ ...source, baseUrl, accessToken: undefined })}
+                />
+                <Field
+                  label="User name"
+                  value={source.username}
+                  onChange={(username) => onChange({ ...source, username, accessToken: undefined })}
+                />
+                <Field
+                  label="Password"
+                  type="password"
+                  value={source.password}
+                  onChange={(password) => onChange({ ...source, password, accessToken: undefined })}
+                />
+              </>
+            )}
+
+            {source.kind === 'usb' && (
+              <p className="group__hint">
+                Reads the video index the TV already built for attached drives. Retail firmware often blocks this for
+                other apps — if the check fails, share the drive over DLNA or Jellyfin instead.
+              </p>
+            )}
+
+            <Field label="Name" value={source.label} onChange={(label) => onChange({ ...source, label })} />
+          </Group>
+
+          {source.kind === 'dlna' && (
+            <Group
+              title="Folders to index"
+              hint={
+                folders.length === 0
+                  ? 'The whole server is indexed. Pick folders to narrow it down and speed up scans.'
+                  : undefined
               }
-            />
-          ))}
+            >
+              {folders.map((folder) => (
+                <FolderRow
+                  key={folder.id}
+                  path={folder.path}
+                  onRemove={() =>
+                    onChange({ ...source, folders: folders.filter((other) => other.id !== folder.id) })
+                  }
+                />
+              ))}
 
-          <div className="row" style={{ marginTop: 14 }}>
-            <Button onPress={() => setPane(pane === 'discover' ? 'none' : 'discover')}>🔍 Find servers</Button>
-            <Button onPress={() => setPane(pane === 'browse' ? 'none' : 'browse')}>📁 Browse folders</Button>
-          </div>
+              <div className="row" style={{ marginTop: folders.length > 0 ? 14 : 0 }}>
+                <Button
+                  disabled={!hostOf(source.descriptionUrl)}
+                  onPress={() => setPane(pane === 'browse' ? 'none' : 'browse')}
+                >
+                  + Add folder
+                </Button>
+              </div>
 
-          {pane === 'discover' && (
-            <DlnaDiscovery
-              onClose={() => setPane('none')}
-              onPick={(server) => {
-                onChange({
-                  ...source,
-                  label: source.label === 'DLNA server' ? server.name : source.label,
-                  descriptionUrl: server.descriptionUrl,
-                  controlUrl: server.controlUrl,
-                  // Object IDs belong to whichever server issued them.
-                  folders: [],
-                });
-                setPane('browse');
-              }}
-            />
+              {pane === 'browse' && (
+                <DlnaFolderPicker
+                  key={source.controlUrl ?? source.descriptionUrl}
+                  source={source}
+                  onChange={onChange}
+                  onClose={() => setPane('none')}
+                />
+              )}
+            </Group>
           )}
 
-          {pane === 'browse' && (
-            <DlnaFolderPicker
-              key={source.controlUrl ?? source.descriptionUrl}
-              source={source}
-              onChange={onChange}
-              onClose={() => setPane('none')}
-            />
+          {source.kind === 'jellyfin' && (
+            <Group title="Playback">
+              <Toggle
+                label="Force transcoding (HLS)"
+                hint="Turn on only if direct play stutters or the TV refuses the codec."
+                value={!!source.forceTranscode}
+                onChange={(forceTranscode) => onChange({ ...source, forceTranscode })}
+              />
+            </Group>
           )}
-        </Group>
-      )}
-
-      {source.kind === 'jellyfin' && (
-        <Group title="Playback">
-          <Toggle
-            label="Force transcoding (HLS)"
-            hint="Turn on only if direct play stutters or the TV refuses the codec."
-            value={!!source.forceTranscode}
-            onChange={(forceTranscode) => onChange({ ...source, forceTranscode })}
-          />
-        </Group>
-      )}
-
-      <Group title="Connection">
-        {status && (
-          <p className={`status ${status.ok ? 'status--ok' : 'status--error'}`}>
-            {status.ok ? '✓ ' : '✕ '}
-            {status.message}
-          </p>
-        )}
-        <div className="row">
-          <Button onPress={() => void test()}>{testing ? 'Testing…' : '⚡ Test connection'}</Button>
-          <Button variant="primary" onPress={onDone}>
-            ✓ Save &amp; close
-          </Button>
         </div>
-      </Group>
 
-      <Group title="Danger zone">
-        {confirmDelete ? (
-          <div className="row">
-            <span className="group__hint" style={{ margin: 0 }}>
-              Remove “{source.label}” and its indexed titles?
-            </span>
-            <Button variant="danger" onPress={onDelete}>
-              Yes, remove
-            </Button>
-            <Button onPress={() => setConfirmDelete(false)}>Keep it</Button>
+        <aside className="srcedit__aside">
+          <div className={`srcstate srcstate--${health.tone}`}>
+            <span className="srcstate__label">{health.label}</span>
+            {health.detail !== undefined && <span className="srcstate__detail">{health.detail}</span>}
           </div>
-        ) : (
-          <Button variant="danger" onPress={() => setConfirmDelete(true)}>
-            🗑 Remove this source
+
+          <Button block disabled={testing || problem !== undefined} onPress={() => void test()}>
+            {testing ? (
+              <>
+                <Spinner /> Checking…
+              </>
+            ) : (
+              'Check connection'
+            )}
           </Button>
-        )}
-      </Group>
+          {problem !== undefined && <p className="srcedit__problem">{problem}</p>}
+
+          <div className="srcedit__facts">
+            <div className="kv">
+              <span>Type</span>
+              <span>{SOURCE_LABELS[source.kind]}</span>
+            </div>
+            {source.kind !== 'usb' && (
+              <div className="kv">
+                <span>Address</span>
+                <span>{hostOf(source.kind === 'jellyfin' ? source.baseUrl : source.descriptionUrl) || '—'}</span>
+              </div>
+            )}
+            {source.kind === 'dlna' && (
+              <div className="kv">
+                <span>Indexing</span>
+                <span>{folders.length === 0 ? 'Whole server' : `${folders.length} folder(s)`}</span>
+              </div>
+            )}
+            <div className="kv">
+              <span>Scanning</span>
+              <span>{source.enabled ? 'Included' : 'Paused'}</span>
+            </div>
+          </div>
+
+          {confirmDelete ? (
+            <div className="srcedit__confirm">
+              <p className="srcedit__problem">Remove “{source.label}” and everything it added to the library?</p>
+              <Button block focusKey={KEEP_KEY} onPress={() => setConfirmDelete(false)}>
+                Keep it
+              </Button>
+              <Button block variant="danger" onPress={onDelete}>
+                Remove
+              </Button>
+            </div>
+          ) : (
+            <Button block variant="danger" onPress={() => setConfirmDelete(true)}>
+              Remove source
+            </Button>
+          )}
+        </aside>
+      </div>
     </>
   );
 }
 
 /* ---------------- Category panes ---------------- */
 
-function SourcesPane({ onEdit }: { onEdit: (source: SourceConfig) => void }) {
+function SourcesPane({ onEdit }: { onEdit: (source: SourceConfig, isNew: boolean) => void }) {
   const settings = useSettings();
   const [adding, setAdding] = useState(false);
 
@@ -367,25 +522,34 @@ function SourcesPane({ onEdit }: { onEdit: (source: SourceConfig) => void }) {
         </p>
       )}
 
-      {settings.sources.map((source) => (
-        <div className={['card', source.enabled ? '' : 'card--off'].filter(Boolean).join(' ')} key={source.id}>
-          <div className="card__head">
-            <span className="card__title">
-              {SOURCE_ICONS[source.kind]} {source.label}
-            </span>
-            <span className={['badge', source.enabled ? 'badge--on' : ''].filter(Boolean).join(' ')}>
-              {source.enabled ? 'Active' : 'Paused'}
-            </span>
+      {settings.sources.map((source) => {
+        const health = sourceHealth(source);
+        return (
+          <div className={['card', source.enabled ? '' : 'card--off'].filter(Boolean).join(' ')} key={source.id}>
+            <div className="card__head">
+              <span className="card__title">
+                <span className="card__icon">
+                  <SourceIcon kind={source.kind} size={24} />
+                </span>
+                {source.label}
+              </span>
+              <span className={`healthpill healthpill--${health.tone}`}>
+                <i />
+                {health.label}
+              </span>
+            </div>
+            <p className="card__meta">
+              {sourceSummary(source)} · {source.enabled ? 'included in scans' : 'paused'}
+            </p>
+            <div className="row" style={{ marginTop: 16 }}>
+              <Button onPress={() => onEdit(source, false)}>Edit</Button>
+              <Button onPress={() => settings.upsertSource({ ...source, enabled: !source.enabled })}>
+                {source.enabled ? 'Pause' : 'Include in scans'}
+              </Button>
+            </div>
           </div>
-          <p className="card__meta">{sourceSummary(source)}</p>
-          <div className="row" style={{ marginTop: 16 }}>
-            <Button onPress={() => onEdit(source)}>✎ Edit</Button>
-            <Button onPress={() => settings.upsertSource({ ...source, enabled: !source.enabled })}>
-              {source.enabled ? '⏸ Pause' : '▶ Enable'}
-            </Button>
-          </div>
-        </div>
-      ))}
+        );
+      })}
 
       {adding ? (
         <div className="card">
@@ -399,12 +563,15 @@ function SourcesPane({ onEdit }: { onEdit: (source: SourceConfig) => void }) {
             {(Object.keys(SOURCE_LABELS) as SourceKind[]).map((kind) => (
               <Chip
                 key={kind}
-                label={`${SOURCE_ICONS[kind]} ${SOURCE_LABELS[kind]}`}
+                label={
+                  <>
+                    <SourceIcon kind={kind} size={22} />
+                    {SOURCE_LABELS[kind]}
+                  </>
+                }
                 onPress={() => {
-                  const source = blankSource(kind);
-                  settings.upsertSource(source);
                   setAdding(false);
-                  onEdit(source);
+                  onEdit(blankSource(kind), true);
                 }}
               />
             ))}
@@ -750,17 +917,19 @@ function Pane({ children }: { children: ReactNode }) {
 function CategoryNav({
   current,
   hints,
+  locked,
   onSelect,
 }: {
   current: CategoryId;
   hints: Record<CategoryId, string>;
+  locked: boolean;
   onSelect: (id: CategoryId) => void;
 }) {
   const { ref, focusKey } = useFocusable({ focusKey: NAV_KEY, trackChildren: true, saveLastFocusedChild: true });
 
   return (
     <FocusContext.Provider value={focusKey}>
-      <div className="settings__nav" ref={ref as never}>
+      <div className={['settings__nav', locked ? 'settings__nav--locked' : ''].filter(Boolean).join(' ')} ref={ref as never}>
         <h1 className="settings__title">Settings</h1>
         {CATEGORIES.map((entry) => (
           <CategoryItem
@@ -768,6 +937,7 @@ function CategoryNav({
             category={entry}
             hint={hints[entry.id]}
             active={current === entry.id}
+            locked={locked}
             onSelect={() => onSelect(entry.id)}
           />
         ))}
@@ -783,6 +953,8 @@ export function Settings() {
 
   const [category, setCategory] = useState<CategoryId>('sources');
   const [editing, setEditing] = useState<SourceConfig | undefined>();
+  // A source the user started but has not made usable yet is not worth keeping.
+  const [isDraft, setIsDraft] = useState(false);
 
   const { ref, focusKey } = useFocusable({ focusKey: 'SCREEN', trackChildren: true, saveLastFocusedChild: true });
 
@@ -795,6 +967,7 @@ export function Settings() {
       event.preventDefault();
       event.stopImmediatePropagation();
       setEditing(undefined);
+      setIsDraft(false);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -828,27 +1001,40 @@ export function Settings() {
     };
   }, [settings, indexer.phase, indexer.lastRunAt, videos]);
 
+  // Edits land in settings as they are made, so Back can never lose work.
+  // A brand-new source is held back until it is complete enough to be useful.
+  const editSource = (next: SourceConfig) => {
+    setEditing(next);
+    if (!isDraft || sourceProblem(next) === undefined) {
+      settings.upsertSource(next);
+      setIsDraft(false);
+    }
+  };
+
   return (
     <FocusContext.Provider value={focusKey}>
       <div className="screen settings" ref={ref as never}>
-        <CategoryNav current={category} hints={hints} onSelect={setCategory} />
+        <CategoryNav current={category} hints={hints} locked={editing !== undefined} onSelect={setCategory} />
 
         <Pane key={editing ? `edit-${editing.id}` : category}>
           {editing ? (
             <SourceEditor
               source={editing}
-              onChange={setEditing}
-              onDone={() => {
-                settings.upsertSource(editing);
-                setEditing(undefined);
-              }}
+              isNew={isDraft}
+              onChange={editSource}
               onDelete={() => {
                 settings.removeSource(editing.id);
                 setEditing(undefined);
+                setIsDraft(false);
               }}
             />
           ) : category === 'sources' ? (
-            <SourcesPane onEdit={setEditing} />
+            <SourcesPane
+              onEdit={(source, isNew) => {
+                setEditing(source);
+                setIsDraft(isNew);
+              }}
+            />
           ) : category === 'library' ? (
             <LibraryPane />
           ) : category === 'metadata' ? (

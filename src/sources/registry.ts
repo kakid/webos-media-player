@@ -6,9 +6,13 @@ import { UsbAdapter } from './usb';
 import type { MediaSourceAdapter, SourceConfig } from './types';
 import { useSettings } from '../library/settings';
 
-export function createAdapter(config: SourceConfig): MediaSourceAdapter {
-  // Adapters may refresh tokens or cache control URLs; write those back.
-  const persist = (next: SourceConfig) => useSettings.getState().upsertSource(next);
+/**
+ * Adapters may refresh tokens or cache control URLs. Pass `onPersist` when the
+ * config is a draft the caller owns, so those write-backs reach the draft
+ * instead of being overwritten by it.
+ */
+export function createAdapter(config: SourceConfig, onPersist?: (next: SourceConfig) => void): MediaSourceAdapter {
+  const persist = onPersist ?? ((next: SourceConfig) => useSettings.getState().upsertSource(next));
 
   switch (config.kind) {
     case 'jellyfin':

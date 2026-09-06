@@ -67,7 +67,7 @@ export function DlnaDiscovery({
       {servers.map((server) => (
         <Option
           key={server.descriptionUrl}
-          label={`📡 ${server.name}`}
+          label={server.name}
           detail={server.host}
           onPress={() => {
             abort.current?.abort();
@@ -91,12 +91,12 @@ export function DlnaDiscovery({
               setBusy(false);
             }}
           >
-            ⏹ Stop
+            Stop
           </Button>
         ) : (
-          <Button onPress={() => setRun((value) => value + 1)}>⟳ Search again</Button>
+          <Button onPress={() => setRun((value) => value + 1)}>Search again</Button>
         )}
-        <Button onPress={onClose}>✕ Close</Button>
+        <Button onPress={onClose}>Close</Button>
       </div>
     </div>
   );
@@ -171,7 +171,7 @@ export function DlnaFolderPicker({
   return (
     <div className="card">
       <div className="card__head">
-        <span className="card__title">📁 {path || 'Server root'}</span>
+        <span className="card__title">{path || 'Server root'}</span>
         {loading && <Spinner />}
       </div>
       <p className="card__meta" style={{ marginBottom: 16 }}>
@@ -184,8 +184,8 @@ export function DlnaFolderPicker({
       {folders.map((folder) => (
         <Option
           key={folder.id}
-          label={`📁 ${folder.title}`}
-          detail={folder.childCount === undefined ? undefined : `${folder.childCount} item(s)`}
+          label={folder.title}
+          detail={folder.childCount === undefined ? 'Open' : `${folder.childCount} item(s) · Open`}
           active={selected.some((picked) => picked.id === folder.id)}
           onPress={() => setStack((previous) => [...previous, { id: folder.id, title: folder.title }])}
         />
@@ -197,11 +197,13 @@ export function DlnaFolderPicker({
       {error && <p className="status status--error">✕ {error}</p>}
 
       <div className="row" style={{ marginTop: 16 }}>
-        {stack.length > 1 && <Button onPress={() => setStack((previous) => previous.slice(0, -1))}>⬆ Up</Button>}
+        {stack.length > 1 && (
+          <Button onPress={() => setStack((previous) => previous.slice(0, -1))}>Up one level</Button>
+        )}
         <Button variant={isSelected ? 'danger' : 'primary'} onPress={toggleCurrent}>
-          {isSelected ? '✓ Selected — remove' : '+ Add this folder'}
+          {isSelected ? 'Stop indexing this folder' : 'Index this folder'}
         </Button>
-        <Button onPress={onClose}>✕ Done</Button>
+        <Button onPress={onClose}>Done</Button>
       </div>
     </div>
   );
