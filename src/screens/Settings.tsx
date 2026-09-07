@@ -46,11 +46,33 @@ function Glyph({ d, size = 26 }: { d: string; size?: number }) {
   );
 }
 
+/** Palette: needs a second, heavier stroke for the paint dots, so it isn't a plain Glyph. */
+function PaletteGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+      <path
+        d="M12 3.5a8.5 8.5 0 0 0 0 17c1 0 1.6-.8 1.2-1.7-.5-1.1.3-2.3 1.5-2.3H17a4.5 4.5 0 0 0 4.5-4.5c0-4.7-4.3-8.5-9.5-8.5z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8.2 8.4h0M6.7 12.6h0M9.9 16.4h0M13.4 7.3h0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.6}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 const CATEGORIES: Category[] = [
   { id: 'sources', icon: <Glyph d="M4 4.5h16v6H4zM4 13.5h16v6H4zM7.5 7.5h0M7.5 16.5h0" />, label: 'Media sources' },
   { id: 'library', icon: <Glyph d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1M20 3.5V8h-4.5" />, label: 'Library & scanning' },
   { id: 'metadata', icon: <Glyph d="M3.5 5h17v14h-17zM8 5v14M16 5v14M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5" />, label: 'Metadata' },
-  { id: 'appearance', icon: <Glyph d="M4 20s.6-3.6 3.6-3.6c2.2 0 2.6-2 2.6-2M9.5 13.6 18.4 4.7a2.2 2.2 0 0 1 3.1 3.1l-8.9 8.9" />, label: 'Appearance' },
+  { id: 'appearance', icon: <PaletteGlyph />, label: 'Appearance' },
   { id: 'playback', icon: <Glyph d="M12 3.2a8.8 8.8 0 1 0 0 17.6 8.8 8.8 0 0 0 0-17.6M10.4 8.4 15.6 12l-5.2 3.6z" />, label: 'Playback' },
   { id: 'about', icon: <Glyph d="M12 3.2a8.8 8.8 0 1 0 0 17.6 8.8 8.8 0 0 0 0-17.6M12 11v6M12 7.4h0" />, label: 'About & reset' },
 ];
