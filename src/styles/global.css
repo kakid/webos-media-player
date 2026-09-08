@@ -2144,6 +2144,7 @@ select {
 
 .field {
   margin-bottom: 20px;
+  outline: none;
 }
 
 .field__label {
@@ -2167,6 +2168,9 @@ select {
   border-radius: var(--radius);
   background: rgba(255, 255, 255, 0.1);
   font-size: 19px;
+  /* The field is driven from its wrapper; the input only takes DOM focus once
+     the user asks for the on-screen keyboard. */
+  pointer-events: none;
   transition: background 180ms var(--ease), color 180ms var(--ease), box-shadow 180ms var(--ease);
 }
 
@@ -2174,6 +2178,13 @@ select {
   background: #fff;
   color: #000;
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+}
+
+/* The on-screen keyboard is up and typing lands here. */
+.field__input--typing {
+  background: #fff;
+  color: #000;
+  box-shadow: 0 0 0 4px var(--accent), 0 14px 30px rgba(0, 0, 0, 0.55);
 }
 
 .card {

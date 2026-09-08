@@ -179,7 +179,8 @@ jumping a few minutes is one gesture rather than a dozen reloads.
 
 ```
 src/
-  platform/      webOS bridge (Luna/PalmServiceBridge), remote key codes
+  platform/      webOS bridge (Luna/PalmServiceBridge), remote key codes,
+                 Magic Remote pointer, on-screen keyboard sessions
   sources/       pluggable backends: jellyfin.ts, dlna.ts, usb.ts + registry
   metadata/      filename.ts (Nova-style parser), tmdb.ts (search + details)
   library/       db.ts (IndexedDB), indexer.ts (scan→parse→scrape), store.ts,
@@ -203,6 +204,12 @@ A few decisions worth knowing about:
   "right" look like "left" and traps focus. Only the decoration expands.
 - **The grid renders in pages of 80.** Mounting a few thousand focusable nodes makes
   a TV SoC crawl; more are added as focus approaches the end.
+- **Text fields ask for the on-screen keyboard.** webOS raises it the moment an
+  `<input>` takes DOM focus and gives apps no way to suppress it, so simply arrowing
+  past a field used to bury the screen under a keyboard you had to walk out of. Fields
+  navigate as buttons instead: OK hands DOM focus to the input, OK or Back hands it
+  straight back, and `platform/keyboard.ts` returns 5-way focus to the field when the
+  TV reports the keyboard is gone.
 - **No ES2020+ built-ins.** The build targets `chrome87`, matching webOS 22 — the
   oldest platform this project supports. `Array.prototype.at` needs Chromium 92, so
   it stays off-limits; everything else up to ES2021 is fair game.

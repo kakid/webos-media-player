@@ -12,6 +12,7 @@
  */
 
 import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { closeKeyboard, isKeyboardOpen, isKeyboardTarget } from './keyboard';
 
 export const FOCUS_KEY_ATTR = 'data-focus-key';
 
@@ -57,6 +58,9 @@ export function initPointerInput(): void {
       lastX = event.clientX;
       lastY = event.clientY;
       setMode('pointer');
+      // The on-screen keyboard owns the remote while it is up: a stray hover
+      // must not pull DOM focus out of the field being typed into.
+      if (isKeyboardOpen()) return;
       focusUnderPointer(event.target);
     },
     true,
@@ -67,6 +71,9 @@ export function initPointerInput(): void {
     'click',
     (event) => {
       setMode('pointer');
+      // Clicking past the keyboard dismisses it; the click itself decides where
+      // focus goes next.
+      if (isKeyboardOpen() && !isKeyboardTarget(event.target)) closeKeyboard({ restoreFocus: false });
       focusUnderPointer(event.target);
     },
     true,
