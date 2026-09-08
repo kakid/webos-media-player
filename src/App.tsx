@@ -80,9 +80,13 @@ function Shell() {
       <main className="app__content">
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/movies" element={<Library scope="movies" />} />
-          <Route path="/series" element={<Library scope="series" />} />
-          <Route path="/videos" element={<Library scope="videos" />} />
+          {/* Keyed per scope: the three library routes render the same element
+              type in the same slot, so without distinct keys React reuses one
+              instance and the "new" screen inherits the old one's transient
+              state — an open filter popover, the previous scroll offset. */}
+          <Route path="/movies" element={<Library key="movies" scope="movies" />} />
+          <Route path="/series" element={<Library key="series" scope="series" />} />
+          <Route path="/videos" element={<Library key="videos" scope="videos" />} />
           <Route path="/search" element={<Search />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/movie/:id" element={<MovieDetails />} />
