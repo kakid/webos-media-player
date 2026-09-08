@@ -849,6 +849,7 @@ select {
 
 .details__hero {
   display: flex;
+  align-items: flex-start;
   gap: 44px;
   max-width: 1500px;
 }
@@ -856,6 +857,10 @@ select {
 .details__poster {
   width: 300px;
   flex: 0 0 300px;
+  align-self: flex-start;
+  aspect-ratio: 2 / 3;
+  height: auto;
+  object-fit: cover;
   border-radius: var(--radius);
   overflow: hidden;
   box-shadow: 0 26px 60px rgba(0, 0, 0, 0.75);
