@@ -10,7 +10,7 @@
 
 import { FocusContext, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { scrollIntoView } from './ui';
 import { RemoteKey } from '../platform/keys';
 import type { Facets } from '../library/grouping';
@@ -74,18 +74,20 @@ function Menu({
   value,
   onPick,
   onClose,
+  onFocusChange,
 }: {
   menuKey: string;
   options: FilterOption[];
   value: string;
   onPick: (value: string) => void;
   onClose: () => void;
+  onFocusChange: (hasFocus: boolean) => void;
 }) {
   const selected = Math.max(0, options.findIndex((option) => option.value === value));
 
   // isFocusBoundary traps the remote inside the popover; without it, Down from
   // the last option would land on a poster behind the menu.
-  const { ref, focusKey } = useFocusable({
+  const { ref, focusKey, hasFocusedChild } = useFocusable({
     focusKey: menuKey,
     trackChildren: true,
     isFocusBoundary: true,
@@ -96,6 +98,12 @@ function Menu({
     const timer = window.setTimeout(() => setFocus(menuKey), 0);
     return () => window.clearTimeout(timer);
   }, [menuKey]);
+
+  useEffect(() => {
+    onFocusChange(hasFocusedChild);
+  }, [hasFocusedChild, onFocusChange]);
+
+  useEffect(() => () => onFocusChange(false), [onFocusChange]);
 
   // Back must close the popover, not leave the screen, so intercept in the
   // capture phase before App's global Back handler sees it.
@@ -138,25 +146,104 @@ interface SelectProps {
   filtering?: boolean;
 }
 
+/**
+ * At most one popover may be open at a time, so the bar keeps a single "which
+ * select is open" flag rather than one `open` boolean per control — otherwise
+ * opening Group by while Sort is open leaves two menus overlapping the grid.
+ */
+let openSelect: string | null = null;
+const openSelectListeners = new Set<() => void>();
+
+function setOpenSelect(next: string | null): void {
+  if (openSelect === next) return;
+  openSelect = next;
+  openSelectListeners.forEach((notify) => notify());
+}
+
+function subscribeOpenSelect(notify: () => void): () => void {
+  openSelectListeners.add(notify);
+  return () => openSelectListeners.delete(notify);
+}
+
+function useIsOpen(key: string): boolean {
+  return useSyncExternalStore(
+    subscribeOpenSelect,
+    () => openSelect === key,
+    () => false,
+  );
+}
+
 export function Select({ id, label, value, options, onChange, filtering }: SelectProps) {
-  const [open, setOpen] = useState(false);
   const buttonKey = `FILTER:${id}`;
   const menuKey = `FILTERMENU:${id}`;
+  const open = useIsOpen(buttonKey);
+  const [menuFocused, setMenuFocused] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const current = options.find((option) => option.value === value) ?? options[0];
 
   const { ref, focused } = useFocusable({
     focusKey: buttonKey,
-    onEnterPress: () => setOpen(true),
+    onEnterPress: () => setOpenSelect(buttonKey),
     onFocus: ({ node }) => scrollIntoView(node as HTMLElement),
   });
 
-  const close = () => {
-    setOpen(false);
-    window.setTimeout(() => setFocus(buttonKey), 0);
-  };
+  // Dismissing by pointer must leave focus on whatever was clicked; dismissing
+  // with Back has nowhere else to go, so it returns focus to the trigger.
+  const close = useCallback(
+    (restoreFocus = true) => {
+      if (openSelect !== buttonKey) return;
+      setOpenSelect(null);
+      if (restoreFocus) window.setTimeout(() => setFocus(buttonKey), 0);
+    },
+    [buttonKey],
+  );
+
+  // A screen change or a facet disappearing can unmount the trigger while its
+  // menu is open; the flag would otherwise reopen it on the next mount.
+  useEffect(() => () => close(false), [close]);
+
+  // The Magic Remote moves focus by hover, so pointing at the nav rail (which
+  // then expands over the content) or at a poster has to dismiss the popover —
+  // otherwise it lingers, stranded behind the rail. Focus on the trigger still
+  // counts as inside, or a twitch of the cursor after opening would close it.
+  const inside = focused || menuFocused;
+  const wasInside = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      wasInside.current = false;
+      return;
+    }
+    if (inside) {
+      wasInside.current = true;
+      return;
+    }
+    if (!wasInside.current) return;
+    // Deferred so the blur/focus pair of a hand-off inside the control cannot
+    // read as a departure for one render.
+    const timer = window.setTimeout(() => close(false), 80);
+    return () => window.clearTimeout(timer);
+  }, [open, inside, close]);
+
+  // Clicking anywhere outside the control closes it. Capture-phase mousedown
+  // gets in before the click reaches a poster, so the dismissal never eats the
+  // press; the click fallback covers synthetic clicks with no mousedown.
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && wrapRef.current?.contains(target)) return;
+      close(false);
+    };
+    window.addEventListener('mousedown', onOutside, true);
+    window.addEventListener('click', onOutside, true);
+    return () => {
+      window.removeEventListener('mousedown', onOutside, true);
+      window.removeEventListener('click', onOutside, true);
+    };
+  }, [open, close]);
 
   return (
-    <div className="fctl-wrap">
+    <div className="fctl-wrap" ref={wrapRef}>
       <button
         ref={ref as never}
         aria-haspopup="menu"
@@ -164,7 +251,7 @@ export function Select({ id, label, value, options, onChange, filtering }: Selec
         className={['fctl', 'select', filtering ? 'fctl--on' : '', focused ? 'fctl--focused' : '', open ? 'select--open' : '']
           .filter(Boolean)
           .join(' ')}
-        onClick={() => setOpen(true)}
+        onClick={() => (open ? close(false) : setOpenSelect(buttonKey))}
       >
         <span className="fctl__label">{label}</span>
         {filtering && <i className="fctl__dot" />}
@@ -182,6 +269,7 @@ export function Select({ id, label, value, options, onChange, filtering }: Selec
             close();
           }}
           onClose={close}
+          onFocusChange={setMenuFocused}
         />
       )}
     </div>

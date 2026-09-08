@@ -118,7 +118,11 @@ select {
   flex-direction: column;
   gap: 4px;
   position: relative;
-  z-index: 40;
+  /* Above screen-level popovers (.menu is 40): the rail expands *over* the
+     content, so a filter menu opened near the left edge must slide under the
+     expanded panel and its dimming layer, not punch through them. Still below
+     the player (100) and the modal panels (110+). */
+  z-index: 60;
 }
 
 .tabrail::before {
