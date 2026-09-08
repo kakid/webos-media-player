@@ -17,6 +17,7 @@ import { Settings } from './screens/Settings';
 import { useLibrary } from './library/store';
 import { useSettings } from './library/settings';
 import { RemoteKey } from './platform/keys';
+import { initVirtualKeyboard } from './platform/keyboard';
 import { initPointerInput } from './platform/pointer';
 import { closeApp } from './platform/webos';
 
@@ -28,6 +29,7 @@ init({
 });
 
 initPointerInput();
+initVirtualKeyboard();
 
 function Shell() {
   const navigate = useNavigate();

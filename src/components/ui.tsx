@@ -1,7 +1,8 @@
 import type { UseFocusableConfig } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
+import { closeKeyboard, isEditing, openKeyboard, releaseKeyboard } from '../platform/keyboard';
 import { isPointerActive } from '../platform/pointer';
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 type FocusOpts = Pick<UseFocusableConfig, 'focusKey' | 'focusable' | 'onArrowPress'> & {
   autoFocus?: boolean;
@@ -191,33 +192,64 @@ interface FieldProps extends FocusOpts {
 }
 
 /**
- * On webOS, focusing an <input> summons the on-screen keyboard, so pressing
- * Enter on the field hands real DOM focus to the input.
+ * On webOS, DOM focus on an `<input>` summons the on-screen keyboard, so the
+ * field navigates as a button: spatial focus lands on the wrapper, and only
+ * pressing OK (or clicking it) hands DOM focus to the input. `platform/keyboard`
+ * then owns the session until the keyboard is dismissed.
  */
 export function Field({ label, value, onChange, type = 'text', placeholder, hint, ...focus }: FieldProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [typing, setTyping] = useState(false);
+
   const { ref, focused } = useFocusable({
-    onEnterPress: () => (ref.current as HTMLInputElement | null)?.focus(),
+    onEnterPress: () => openKeyboard(inputRef.current),
     onFocus: ({ node }) => scrollIntoView(node as HTMLElement),
     ...focus,
   });
 
+  // A field can be unmounted while it is being edited (a dialog closing, a
+  // route change); leaving the session open would keep navigation paused.
+  useEffect(() => {
+    const input = inputRef.current;
+    return () => {
+      if (isEditing(input)) closeKeyboard({ restoreFocus: false });
+    };
+  }, []);
+
   return (
-    <label className="field">
+    <div
+      ref={ref as never}
+      // Focusable so spatial navigation parks DOM focus here rather than on the
+      // input, which would raise the keyboard by itself.
+      tabIndex={-1}
+      className="field"
+      onClick={() => openKeyboard(inputRef.current)}
+    >
       <span className="field__label">{label}</span>
       <input
-        ref={ref as never}
-        className={['field__input', focused ? 'field__input--focused' : ''].filter(Boolean).join(' ')}
+        ref={inputRef}
+        tabIndex={-1}
+        aria-label={label}
+        className={['field__input', focused ? 'field__input--focused' : '', typing ? 'field__input--typing' : '']
+          .filter(Boolean)
+          .join(' ')}
         type={type}
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          // Let the remote's Back/Enter escape the keyboard instead of typing.
-          if (event.key === 'Enter' || event.keyCode === 461) event.currentTarget.blur();
+        onFocus={() => {
+          setTyping(true);
+          // Clicking straight into the input opens the keyboard without going
+          // through onEnterPress, so adopt the session here too.
+          openKeyboard(inputRef.current);
+        }}
+        onBlur={() => {
+          setTyping(false);
+          releaseKeyboard(inputRef.current);
         }}
       />
       {hint !== undefined && <span className="field__hint">{hint}</span>}
-    </label>
+    </div>
   );
 }
 
