@@ -1,8 +1,22 @@
 import { FocusContext } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
-import { useEffect, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { LibraryCard } from '../types';
 import { Poster } from './Poster';
+import { px, useVirtualWindow } from './virtual';
+
+/** Rows kept mounted above and below the visible part of the grid. */
+const GRID_OVERSCAN = 2;
+/** Cards kept mounted on either side of the visible part of a shelf. */
+const SHELF_OVERSCAN = 4;
+/** Cards rendered before the first measurement — enough to cover any TV. */
+const SEED = 24;
+
+/**
+ * Cards are identified by type as well as id: a movie and a series can share a
+ * TMDB id, and the search screen puts both in the same list.
+ */
+const cardKey = (card: LibraryCard): string => `${card.type}:${card.id}`;
 
 interface ShelfProps {
   title: string;
@@ -20,7 +34,32 @@ export function Shelf(props: ShelfProps) {
 }
 
 function ShelfTrack({ title, cards, onSelect, onCardFocus, wide }: ShelfProps) {
-  const { ref, focusKey } = useFocusable({ trackChildren: true, saveLastFocusedChild: true });
+  const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
+    trackChildren: true,
+    saveLastFocusedChild: true,
+  });
+
+  const [range, noteFocus] = useVirtualWindow(ref, {
+    axis: 'x',
+    items: cards,
+    seed: SEED,
+    overscan: SHELF_OVERSCAN,
+    // The track is its own scrollport, so its scroll offset is the read we need.
+    measure: (track, port) => {
+      const card = track.querySelector<HTMLElement>('.poster');
+      if (!card) return null;
+      const style = getComputedStyle(track);
+      return {
+        offset: port.scrollLeft - px(style.paddingLeft),
+        viewport: port.clientWidth,
+        cardSize: card.offsetWidth,
+        gap: px(style.columnGap),
+        perUnit: 1,
+      };
+    },
+  });
+
+  const handleFocus = useCardFocus(cards, noteFocus, onCardFocus);
 
   return (
     <FocusContext.Provider value={focusKey}>
@@ -29,16 +68,21 @@ function ShelfTrack({ title, cards, onSelect, onCardFocus, wide }: ShelfProps) {
           <h2 className="shelf__title">{title}</h2>
           <span className="shelf__count">{cards.length}</span>
         </header>
-        <div className="shelf__track" ref={ref as never}>
-          {cards.map((card) => (
+        <div className="shelf__track" ref={ref}>
+          {range.lead > 0 && <span className="track__spacer" style={{ width: range.lead }} />}
+          {cards.slice(range.start, range.end).map((card) => (
             <Poster
-              key={card.id}
+              key={cardKey(card)}
+              // Cards come and go with the window, so the focus key has to
+              // survive a remount for `saveLastFocusedChild` to find them again.
+              focusKey={`${focusKey}:${cardKey(card)}`}
               card={card}
               wide={wide}
               onPress={onSelect}
-              onFocus={onCardFocus}
+              onFocus={handleFocus}
             />
           ))}
+          {range.tail > 0 && <span className="track__spacer" style={{ width: range.tail }} />}
         </div>
       </section>
     </FocusContext.Provider>
@@ -51,35 +95,83 @@ interface GridProps {
   onCardFocus?: (card: LibraryCard) => void;
 }
 
-const PAGE = 80;
-
 /**
- * Renders the grid in pages: a 4000-file library would otherwise mount 4000
- * focusable nodes and make the TV crawl.
+ * Renders the rows around the scroll position only: a 4000-file library would
+ * otherwise mount 4000 focusable nodes and make the TV crawl.
  */
 export function Grid({ cards, onSelect, onCardFocus }: GridProps) {
-  const { ref, focusKey } = useFocusable({ trackChildren: true, saveLastFocusedChild: true });
-  const [count, setCount] = useState(PAGE);
+  const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
+    trackChildren: true,
+    saveLastFocusedChild: true,
+  });
 
-  useEffect(() => setCount(PAGE), [cards]);
+  const [range, noteFocus] = useVirtualWindow(ref, {
+    axis: 'y',
+    items: cards,
+    seed: SEED,
+    overscan: GRID_OVERSCAN,
+    measure: (grid, port) => {
+      const card = grid.querySelector<HTMLElement>('.poster');
+      if (!card) return null;
+      const style = getComputedStyle(grid);
+      const columnGap = px(style.columnGap);
+      const inner = grid.clientWidth - px(style.paddingLeft) - px(style.paddingRight);
+      // Derived from the measured card rather than `grid-template-columns`,
+      // whose computed value is not a resolved track list on every engine.
+      const columns = Math.max(1, Math.floor((inner + columnGap) / (card.offsetWidth + columnGap)));
+      // The grid's own box never moves: the spacers live inside it.
+      const contentTop = grid.getBoundingClientRect().top + grid.clientTop + px(style.paddingTop);
+      return {
+        offset: port.getBoundingClientRect().top + port.clientTop - contentTop,
+        viewport: port.clientHeight,
+        cardSize: card.offsetHeight,
+        gap: px(style.rowGap),
+        perUnit: columns,
+      };
+    },
+  });
 
-  const visible = cards.slice(0, count);
+  const handleFocus = useCardFocus(cards, noteFocus, onCardFocus);
 
   return (
     <FocusContext.Provider value={focusKey}>
-      <div className="grid" ref={ref as never}>
-        {visible.map((card, index) => (
+      <div className="grid" ref={ref}>
+        {range.lead > 0 && <div className="grid__spacer" style={{ height: range.lead }} />}
+        {cards.slice(range.start, range.end).map((card) => (
           <Poster
-            key={card.id}
+            key={cardKey(card)}
+            focusKey={`${focusKey}:${cardKey(card)}`}
             card={card}
             onPress={onSelect}
-            onFocus={(focusedCard) => {
-              if (index >= count - 24) setCount((current) => Math.min(current + PAGE, cards.length));
-              onCardFocus?.(focusedCard);
-            }}
+            onFocus={handleFocus}
           />
         ))}
+        {range.tail > 0 && <div className="grid__spacer" style={{ height: range.tail }} />}
       </div>
     </FocusContext.Provider>
+  );
+}
+
+/**
+ * One focus handler shared by every card, so `Poster` stays memoised and a
+ * change of window does not re-render the cards that stayed put.
+ */
+function useCardFocus(
+  cards: LibraryCard[],
+  noteFocus: (index: number) => void,
+  onCardFocus?: (card: LibraryCard) => void,
+) {
+  const indexOf = useMemo(() => {
+    const map = new Map<string, number>();
+    cards.forEach((card, index) => map.set(cardKey(card), index));
+    return map;
+  }, [cards]);
+
+  return useCallback(
+    (card: LibraryCard) => {
+      noteFocus(indexOf.get(cardKey(card)) ?? 0);
+      onCardFocus?.(card);
+    },
+    [indexOf, noteFocus, onCardFocus],
   );
 }

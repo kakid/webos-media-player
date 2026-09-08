@@ -1,6 +1,6 @@
 import { FocusContext } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Shelf } from '../components/Shelf';
 import { Button } from '../components/ui';
@@ -31,11 +31,14 @@ export function Home() {
     [data],
   );
 
-  const open = (card: LibraryCard) => {
-    if (card.type === 'movie') navigate(`/movie/${encodeURIComponent(card.id)}`);
-    else if (card.type === 'series') navigate(`/series/${encodeURIComponent(card.id)}`);
-    else navigate(`/play/${encodeURIComponent(card.id)}`);
-  };
+  const open = useCallback(
+    (card: LibraryCard) => {
+      if (card.type === 'movie') navigate(`/movie/${encodeURIComponent(card.id)}`);
+      else if (card.type === 'series') navigate(`/series/${encodeURIComponent(card.id)}`);
+      else navigate(`/play/${encodeURIComponent(card.id)}`);
+    },
+    [navigate],
+  );
 
   const isEmpty = data.loaded && data.videos.length === 0;
 

@@ -1,6 +1,6 @@
 import { FocusContext } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Grid } from '../components/Shelf';
 import { Field } from '../components/ui';
@@ -26,11 +26,14 @@ export function Search() {
     ];
   }, [data, query]);
 
-  const open = (card: LibraryCard) => {
-    if (card.type === 'movie') navigate(`/movie/${encodeURIComponent(card.id)}`);
-    else if (card.type === 'series') navigate(`/series/${encodeURIComponent(card.id)}`);
-    else navigate(`/play/${encodeURIComponent(card.id)}`);
-  };
+  const open = useCallback(
+    (card: LibraryCard) => {
+      if (card.type === 'movie') navigate(`/movie/${encodeURIComponent(card.id)}`);
+      else if (card.type === 'series') navigate(`/series/${encodeURIComponent(card.id)}`);
+      else navigate(`/play/${encodeURIComponent(card.id)}`);
+    },
+    [navigate],
+  );
 
   return (
     <FocusContext.Provider value={focusKey}>

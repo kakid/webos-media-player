@@ -1,5 +1,5 @@
 import { useFocusable } from '../platform/focus';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { LibraryCard } from '../types';
 import { scrollIntoView } from './ui';
 
@@ -12,7 +12,12 @@ interface PosterProps {
   focusKey?: string;
 }
 
-export function Poster({ card, onPress, onFocus, wide, focusKey }: PosterProps) {
+/**
+ * Memoised: the grid and the shelves re-render whenever their window of mounted
+ * cards moves, and re-rendering hundreds of untouched posters along the way is
+ * what makes scrolling stutter on a large library.
+ */
+export const Poster = memo(function Poster({ card, onPress, onFocus, wide, focusKey }: PosterProps) {
   const [broken, setBroken] = useState(false);
 
   const { ref, focused } = useFocusable({
@@ -63,4 +68,4 @@ export function Poster({ card, onPress, onFocus, wide, focusKey }: PosterProps) 
       </div>
     </div>
   );
-}
+});

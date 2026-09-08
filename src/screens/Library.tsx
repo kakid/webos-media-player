@@ -1,6 +1,6 @@
 import { FocusContext } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Grid, Shelf } from '../components/Shelf';
 import { LibraryFilterBar, activeFilterCount, activeFilterLabels } from '../components/FilterBar';
@@ -62,11 +62,14 @@ export function Library({ scope }: { scope: Scope }) {
     ? `${cards.length} of ${total} ${noun} · ${activeFilterLabels(filter).join(' · ')}`
     : `${total} ${noun}`;
 
-  const open = (card: LibraryCard) => {
-    if (card.type === 'movie') navigate(`/movie/${encodeURIComponent(card.id)}`);
-    else if (card.type === 'series') navigate(`/series/${encodeURIComponent(card.id)}`);
-    else navigate(`/play/${encodeURIComponent(card.id)}`);
-  };
+  const open = useCallback(
+    (card: LibraryCard) => {
+      if (card.type === 'movie') navigate(`/movie/${encodeURIComponent(card.id)}`);
+      else if (card.type === 'series') navigate(`/series/${encodeURIComponent(card.id)}`);
+      else navigate(`/play/${encodeURIComponent(card.id)}`);
+    },
+    [navigate],
+  );
 
   return (
     <FocusContext.Provider value={focusKey}>
@@ -116,8 +119,13 @@ function groupCards(
   if (group === 'none') return [];
 
   const buckets = new Map<string, LibraryCard[]>();
-  const push = (label: string, card: LibraryCard) =>
-    buckets.set(label, [...(buckets.get(label) ?? []), card]);
+  const push = (label: string, card: LibraryCard) => {
+    // Appending in place: rebuilding the array per card made grouping quadratic
+    // in the size of the bucket, which a few hundred titles feel straight away.
+    const bucket = buckets.get(label);
+    if (bucket) bucket.push(card);
+    else buckets.set(label, [card]);
+  };
 
   for (const card of cards) {
     if (group === 'decade' || group === 'year') {

@@ -558,6 +558,12 @@ select {
   height: 0;
 }
 
+/* Stands in for the cards a shelf keeps unmounted, so the track scrolls the
+   same length whether or not they are on screen. */
+.track__spacer {
+  flex: 0 0 auto;
+}
+
 /* ---------- Grid ---------- */
 
 .grid {
@@ -566,6 +572,12 @@ select {
   gap: 46px 30px;
   padding: 26px 0 40px;
   justify-content: start;
+}
+
+/* The grid's equivalent: a full-width row holding the height of the rows that
+   are currently unmounted. */
+.grid__spacer {
+  grid-column: 1 / -1;
 }
 
 /* ---------- Chips / toolbar ---------- */
