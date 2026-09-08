@@ -8,7 +8,7 @@
  * subnet on the TV.
  */
 
-import { getLocalIpAddresses } from '../platform/webos';
+import { getLocalNetworks, type Ipv4Network } from '../platform/webos';
 
 const PROBE_TIMEOUT = 4000;
 const BATCH_SIZE = 5;
@@ -235,11 +235,13 @@ export async function describeServer(descriptionUrl: string): Promise<Discovered
  * Finding servers without being told an address
  * ------------------------------------------------------------------ */
 
-/** Ports worth knocking on, most likely first — each pass covers the whole subnet. */
+/** Ports worth knocking on — every host gets all of them at once. */
 const SWEEP_PORTS = [50001, 8200, 32469, 9000, 5001];
 const SWEEP_TIMEOUT = 1200;
-/** Browsers cap connections per host, so a higher number only helps on the TV. */
-const SWEEP_CONCURRENCY = 16;
+/** Hosts probed in parallel; each one opens up to SWEEP_PORTS.length sockets. */
+const SWEEP_CONCURRENCY = 12;
+/** A /24 can only hold hosts .1 to .254: .0 is the network, .255 the broadcast. */
+const FIRST_HOST = 1;
 const LAST_HOST = 254;
 const MAX_SUBNETS = 3;
 
@@ -257,46 +259,108 @@ export interface DiscoveryOptions {
 }
 
 /** Asks the dev server to run a real SSDP M-SEARCH on our behalf. */
-async function ssdpSearch(): Promise<{ locations: string[]; addresses: string[] }> {
-  if (!IS_DEV) return { locations: [], addresses: [] };
+async function ssdpSearch(): Promise<{ locations: string[]; networks: Ipv4Network[] }> {
+  if (!IS_DEV) return { locations: [], networks: [] };
   try {
     const response = await fetch('/__ssdp');
-    if (!response.ok) return { locations: [], addresses: [] };
+    if (!response.ok) return { locations: [], networks: [] };
     const payload = (await response.json()) as {
-      addresses?: string[];
+      networks?: Ipv4Network[];
       servers?: Array<{ location?: string }>;
     };
     return {
       locations: (payload.servers ?? []).map((s) => s.location).filter((l): l is string => !!l),
-      addresses: payload.addresses ?? [],
+      networks: payload.networks ?? [],
     };
   } catch {
-    return { locations: [], addresses: [] };
+    return { locations: [], networks: [] };
   }
 }
 
-const PRIVATE_IPV4 = /^(?:10|127|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./;
+/** Rejects anything that is not four octets in 0..255, so "192.168.1.999" cannot slip through. */
+function parseIpv4(address: string): number[] | undefined {
+  const parts = address.trim().split('.');
+  if (parts.length !== 4) return undefined;
 
-function subnetOf(address: string): string | undefined {
-  if (!PRIVATE_IPV4.test(address)) return undefined;
-  const match = /^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/.exec(address);
-  return match ? match[1] : undefined;
+  const octets = parts.map((part) => (/^\d{1,3}$/.test(part) ? Number(part) : Number.NaN));
+  return octets.every((octet) => octet >= 0 && octet <= 255) ? octets : undefined;
 }
 
-/** Which /24 networks to search, likeliest home LAN first. */
-async function localSubnets(devAddresses: string[]): Promise<string[]> {
-  const addresses = [...devAddresses, ...(await getLocalIpAddresses())];
-  if (typeof location !== 'undefined') addresses.push(location.hostname);
-  const subnets = addresses.map(subnetOf).filter((s): s is string => !!s);
-  const rank = (subnet: string) => (subnet.startsWith('192.168.') ? 0 : subnet.startsWith('10.') ? 1 : 2);
-  return [...new Set(subnets)].sort((a, b) => rank(a) - rank(b)).slice(0, MAX_SUBNETS);
+/** RFC 1918 only: loopback, link-local and public addresses are not ours to sweep. */
+function isPrivate([a, b]: number[]): boolean {
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
 }
 
-/** Asks the dev server to TCP-scan the subnets; a browser is far too slow at it. */
-async function devSweep(subnets: string[]): Promise<string[] | undefined> {
+/** Mask length in bits, or undefined when the mask is missing or not contiguous. */
+function prefixLength(netmask?: string): number | undefined {
+  const octets = netmask ? parseIpv4(netmask) : undefined;
+  if (!octets) return undefined;
+
+  const mask = ((octets[0] << 24) | (octets[1] << 16) | (octets[2] << 8) | octets[3]) >>> 0;
+  const bits = 32 - Math.log2((~mask >>> 0) + 1);
+  return Number.isInteger(bits) ? bits : undefined;
+}
+
+/** The hosts of one /24, as an inclusive range of final octets. */
+interface SweepRange {
+  /** First three octets, e.g. "192.168.1". */
+  prefix: string;
+  first: number;
+  last: number;
+}
+
+const rangeId = ({ prefix, first, last }: SweepRange) => `${prefix}.${first}-${last}`;
+
+/**
+ * The addresses actually worth knocking on for one local interface.
+ *
+ * The netmask decides how far the LAN reaches: a /26 holds 62 hosts, not 254,
+ * and no mask ever makes .0, .255 or anything above it a valid host. Masks
+ * wider than a /24 are clamped to the interface's own /24 — sweeping a /16
+ * would mean 65k hosts, and home servers sit on the local /24 anyway.
+ */
+function sweepRangeOf({ address, netmask }: Ipv4Network): SweepRange | undefined {
+  const octets = parseIpv4(address);
+  if (!octets || !isPrivate(octets)) return undefined;
+
+  const prefix = octets.slice(0, 3).join('.');
+  const bits = prefixLength(netmask);
+  if (bits === undefined || bits <= 24 || bits >= 31) return { prefix, first: FIRST_HOST, last: LAST_HOST };
+
+  const size = 2 ** (32 - bits);
+  const network = octets[3] - (octets[3] % size);
+  return {
+    prefix,
+    first: Math.max(network + 1, FIRST_HOST),
+    last: Math.min(network + size - 2, LAST_HOST),
+  };
+}
+
+/** Which host addresses to search, likeliest home LAN first. */
+async function localSweepRanges(devNetworks: Ipv4Network[]): Promise<SweepRange[]> {
+  const networks: Ipv4Network[] = [...devNetworks, ...(await getLocalNetworks())];
+  // The page's own host has no mask attached, so it falls back to a /24.
+  if (typeof location !== 'undefined') networks.push({ address: location.hostname });
+
+  // One range per /24, keeping the narrowest: a real netmask beats the fallback.
+  const narrowest = new Map<string, SweepRange>();
+  for (const range of networks.map(sweepRangeOf).filter((r): r is SweepRange => !!r)) {
+    const known = narrowest.get(range.prefix);
+    if (!known || range.last - range.first < known.last - known.first) narrowest.set(range.prefix, range);
+  }
+
+  const rank = ({ prefix }: SweepRange) => (prefix.startsWith('192.168.') ? 0 : prefix.startsWith('10.') ? 1 : 2);
+  return [...narrowest.values()].sort((a, b) => rank(a) - rank(b)).slice(0, MAX_SUBNETS);
+}
+
+const hostsOf = ({ prefix, first, last }: SweepRange): string[] =>
+  Array.from({ length: Math.max(last - first + 1, 0) }, (_unused, index) => `${prefix}.${first + index}`);
+
+/** Asks the dev server to TCP-scan the ranges; a browser is far too slow at it. */
+async function devSweep(ranges: SweepRange[]): Promise<string[] | undefined> {
   if (!IS_DEV) return undefined;
   try {
-    const response = await fetch(`/__sweep?subnets=${encodeURIComponent(subnets.join(','))}`);
+    const response = await fetch(`/__sweep?ranges=${encodeURIComponent(ranges.map(rangeId).join(','))}`);
     if (!response.ok) return undefined;
     return ((await response.json()) as { hosts?: string[] }).hosts ?? [];
   } catch {
@@ -330,10 +394,44 @@ async function pool<T>(items: T[], size: number, worker: (item: T) => Promise<vo
   await Promise.all(Array.from({ length: Math.min(size, items.length) }, run));
 }
 
+/** One host and the ports left to try on it. */
+interface SweepTarget {
+  host: string;
+  ports: number[];
+  /** True when a TCP connect already succeeded, so there is no need to knock again. */
+  known: boolean;
+}
+
+/** Collapses the dev server's "host:port" hits into one target per host. */
+function targetsFromRelay(hits: string[]): SweepTarget[] {
+  const ports = new Map<string, number[]>();
+  for (const hit of hits) {
+    const separator = hit.lastIndexOf(':');
+    const host = hit.slice(0, separator);
+    const port = Number(hit.slice(separator + 1));
+    if (!host || !Number.isInteger(port)) continue;
+    ports.set(host, [...(ports.get(host) ?? []), port]);
+  }
+  return [...ports].map(([host, open]) => ({
+    host,
+    // Most likely server first: a Synology on 50001 before a stray HTTP service.
+    ports: open.sort((a, b) => SWEEP_PORTS.indexOf(a) - SWEEP_PORTS.indexOf(b)),
+    known: true,
+  }));
+}
+
+/** Every port of one host at once, so a host costs one round trip instead of five passes. */
+async function openPortsOf({ host, ports, known }: SweepTarget): Promise<number[]> {
+  if (known) return ports;
+  const results = await Promise.all(ports.map((port) => portOpen(`http://${host}:${port}/`)));
+  return ports.filter((_unused, index) => results[index]);
+}
+
 /**
  * Finds media servers on the local network: SSDP where we can (development),
- * otherwise by knocking on the well-known DLNA ports of every host on the
- * subnet. Results are reported as they arrive so the UI can stream them.
+ * otherwise by knocking on the well-known DLNA ports of every host in the
+ * subnet's address range. Results are reported as they arrive so the UI can
+ * stream them.
  */
 export async function discoverServers(options: DiscoveryOptions = {}): Promise<DiscoveredServer[]> {
   const { onFound, onProgress, signal } = options;
@@ -347,7 +445,7 @@ export async function discoverServers(options: DiscoveryOptions = {}): Promise<D
     onFound?.(server);
   };
 
-  const { locations, addresses } = await ssdpSearch();
+  const { locations, networks } = await ssdpSearch();
   if (locations.length > 0 && !stop()) {
     let done = 0;
     onProgress?.({ phase: 'ssdp', done, total: locations.length });
@@ -364,27 +462,27 @@ export async function discoverServers(options: DiscoveryOptions = {}): Promise<D
   }
   if (found.size > 0 || stop()) return [...found.values()];
 
-  const subnets = await localSubnets(addresses);
-  if (subnets.length === 0) {
+  const ranges = await localSweepRanges(networks);
+  if (ranges.length === 0) {
     throw new Error(
       'Could not work out which network to search. Enter the server address by hand, or open ' +
         'the app through your machine\u2019s LAN address instead of localhost.',
     );
   }
 
-  onProgress?.({ phase: 'sweep', done: 0, total: 0, current: subnets.join(', ') });
+  onProgress?.({
+    phase: 'sweep',
+    done: 0,
+    total: 0,
+    current: ranges.map((range) => `${range.prefix}.x`).join(', '),
+  });
 
-  // Port-major: a Synology on 50001 shows up in the first pass instead of last.
-  const relayed = await devSweep(subnets);
+  const relayed = await devSweep(ranges);
   const targets =
-    relayed ??
-    SWEEP_PORTS.flatMap((port) =>
-      subnets.flatMap((subnet) =>
-        Array.from({ length: LAST_HOST }, (_unused, index) => `${subnet}.${index + 1}:${port}`),
-      ),
-    );
+    relayed !== undefined
+      ? targetsFromRelay(relayed)
+      : ranges.flatMap(hostsOf).map((host) => ({ host, ports: SWEEP_PORTS, known: false }));
 
-  const serverHosts = new Set<string>();
   let done = 0;
   onProgress?.({ phase: 'sweep', done, total: targets.length });
 
@@ -392,18 +490,16 @@ export async function discoverServers(options: DiscoveryOptions = {}): Promise<D
     targets,
     SWEEP_CONCURRENCY,
     async (target) => {
-      const hostname = target.split(':')[0];
-      // The dev server already proved the port is open.
-      if (!serverHosts.has(hostname) && (relayed !== undefined || (await portOpen(`http://${target}/`)))) {
+      for (const port of await openPortsOf(target)) {
+        if (stop()) break;
         try {
-          const server = await describeServer(await resolveDescriptionUrl(target));
-          serverHosts.add(hostname);
-          add(server);
+          add(await describeServer(await resolveDescriptionUrl(`${target.host}:${port}`)));
+          break;
         } catch {
           /* Some other service listens on that port. */
         }
       }
-      onProgress?.({ phase: 'sweep', done: ++done, total: targets.length, current: hostname });
+      onProgress?.({ phase: 'sweep', done: ++done, total: targets.length, current: target.host });
     },
     stop,
   );

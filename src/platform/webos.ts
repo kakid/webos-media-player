@@ -118,15 +118,27 @@ export function getDeviceInfo(): DeviceInfo {
   }
 }
 
-/** This TV's LAN addresses, used to work out which subnet to search. */
-export async function getLocalIpAddresses(): Promise<string[]> {
+export interface Ipv4Network {
+  address: string;
+  /** Dotted-quad mask; absent when the platform does not report one. */
+  netmask?: string;
+}
+
+/**
+ * This TV's LAN interfaces. The netmask matters: it is what bounds the range of
+ * addresses a discovery sweep may legitimately visit.
+ */
+export async function getLocalNetworks(): Promise<Ipv4Network[]> {
   if (!isWebOS()) return [];
   try {
     const status = await luna<{
-      wired?: { ipAddress?: string };
-      wifi?: { ipAddress?: string };
+      wired?: { ipAddress?: string; netmask?: string };
+      wifi?: { ipAddress?: string; netmask?: string };
     }>('luna://com.webos.service.connectionmanager/getStatus');
-    return [status.wired?.ipAddress, status.wifi?.ipAddress].filter((ip): ip is string => !!ip);
+    return [status.wired, status.wifi]
+      .filter((iface): iface is { ipAddress?: string; netmask?: string } => !!iface)
+      .filter((iface): iface is { ipAddress: string; netmask?: string } => !!iface.ipAddress)
+      .map(({ ipAddress, netmask }) => ({ address: ipAddress, netmask }));
   } catch {
     return [];
   }

@@ -11,11 +11,11 @@ const SSDP_ADDRESS = '239.255.255.250';
 const SSDP_PORT = 1900;
 const SSDP_WINDOW = 3000;
 
-function localIPv4(): string[] {
-  const result: string[] = [];
+function localIPv4(): Array<{ address: string; netmask?: string }> {
+  const result: Array<{ address: string; netmask?: string }> = [];
   for (const infos of Object.values(os.networkInterfaces())) {
     for (const info of infos ?? []) {
-      if (info.family === 'IPv4' && !info.internal) result.push(info.address);
+      if (info.family === 'IPv4' && !info.internal) result.push({ address: info.address, netmask: info.netmask });
     }
   }
   return result;
@@ -79,11 +79,35 @@ function mSearch(): Promise<SsdpHit[]> {
 /* ---------- Subnet sweep (dev fallback when nothing answers SSDP) ---------- */
 
 const PRIVATE_SUBNET = /^(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}$/;
+/** "192.168.1.1-254": a /24 prefix plus the inclusive range of final octets. */
+const SWEEP_RANGE = /^(\d{1,3}\.\d{1,3}\.\d{1,3})\.(\d{1,3})-(\d{1,3})$/;
 const MAX_SWEEP_SUBNETS = 4;
+/** .0 is the network address and .255 the broadcast; neither is a host. */
+const FIRST_HOST = 1;
+const LAST_HOST = 254;
 /** Ports are fixed server-side so this cannot be used as a generic port scanner. */
 const SWEEP_PORTS = [50001, 8200, 32469, 9000, 5001];
 const CONNECT_TIMEOUT = 900;
 const SWEEP_SOCKETS = 128;
+
+interface SweepRange {
+  prefix: string;
+  first: number;
+  last: number;
+}
+
+/** Only private /24s, and only octets that can really name a host on one. */
+function parseRange(raw: string): SweepRange | undefined {
+  const match = SWEEP_RANGE.exec(raw.trim());
+  if (!match) return undefined;
+
+  const [, prefix, from, to] = match;
+  if (!PRIVATE_SUBNET.test(prefix)) return undefined;
+
+  const first = Math.max(Number(from), FIRST_HOST);
+  const last = Math.min(Number(to), LAST_HOST);
+  return last >= first ? { prefix, first, last } : undefined;
+}
 
 function tcpOpen(host: string, port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -100,11 +124,10 @@ function tcpOpen(host: string, port: number): Promise<boolean> {
 }
 
 /** Returns "host:port" for every DLNA-ish port that accepted a connection. */
-async function sweepSubnets(subnets: string[]): Promise<string[]> {
+async function sweepRanges(ranges: SweepRange[]): Promise<string[]> {
   const targets: Array<[string, number]> = [];
-  for (const subnet of subnets) {
-    const prefix = subnet.split('.').slice(0, 3).join('.');
-    for (let host = 1; host <= 254; host++) {
+  for (const { prefix, first, last } of ranges) {
+    for (let host = first; host <= last; host++) {
       for (const port of SWEEP_PORTS) targets.push([`${prefix}.${host}`, port]);
     }
   }
@@ -122,7 +145,7 @@ async function sweepSubnets(subnets: string[]): Promise<string[]> {
   return open;
 }
 
-/** Dev-only companion to the relay: SSDP discovery plus this machine's LAN addresses. */
+/** Dev-only companion to the relay: SSDP discovery plus this machine's LAN interfaces. */
 function devSsdp(): Plugin {
   return {
     name: 'dev-ssdp',
@@ -137,7 +160,7 @@ function devSsdp(): Plugin {
             /* Report an empty result; the client falls back to a subnet sweep. */
           }
           res.setHeader('content-type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ addresses: localIPv4(), servers }));
+          res.end(JSON.stringify({ networks: localIPv4(), servers }));
         })();
       });
 
@@ -145,13 +168,14 @@ function devSsdp(): Plugin {
       // into a ten-minute affair. Node has no such limit.
       server.middlewares.use('/__sweep', (req, res) => {
         void (async () => {
-          const subnets = (new URL(req.url ?? '/', 'http://relay.invalid').searchParams.get('subnets') ?? '')
+          const ranges = (new URL(req.url ?? '/', 'http://relay.invalid').searchParams.get('ranges') ?? '')
             .split(',')
-            .filter((subnet) => PRIVATE_SUBNET.test(subnet))
+            .map(parseRange)
+            .filter((range): range is SweepRange => !!range)
             .slice(0, MAX_SWEEP_SUBNETS);
 
           res.setHeader('content-type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ hosts: await sweepSubnets(subnets) }));
+          res.end(JSON.stringify({ hosts: await sweepRanges(ranges) }));
         })();
       });
     },
