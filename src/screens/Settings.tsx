@@ -1,6 +1,6 @@
 import { FocusContext, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Chip, Field, Spinner, Toggle, scrollIntoView } from '../components/ui';
 import { DlnaDiscovery, DlnaFolderPicker } from '../components/DlnaSetup';
 import { newSourceId, hasBuiltinTmdbKey, useSettings } from '../library/settings';
@@ -9,6 +9,7 @@ import { useLibrary } from '../library/store';
 import { createAdapter, SOURCE_LABELS } from '../sources/registry';
 import type { DlnaConfig, JellyfinConfig, SourceConfig, SourceKind, UsbConfig } from '../sources/types';
 import { getDeviceInfo, isWebOS } from '../platform/webos';
+import { isKeyboardOpen } from '../platform/keyboard';
 import { RemoteKey } from '../platform/keys';
 
 const PANE_KEY = 'SETTINGS_PANE';
@@ -980,10 +981,20 @@ export function Settings() {
 
   const { ref, focusKey } = useFocusable({ focusKey: 'SCREEN', trackChildren: true, saveLastFocusedChild: true });
 
+  // Editing a source rewrites the draft on every keystroke, so effects key off
+  // the editor session (is one open, and on which source) rather than the draft
+  // object; re-running them mid-edit would pull focus out of the field.
+  const editingId = editing?.id;
+  const editingRef = useRef(editing);
+  useEffect(() => {
+    editingRef.current = editing;
+  });
+
   // Back closes the source editor before it leaves the screen.
   useEffect(() => {
-    if (!editing) return;
+    if (editingId === undefined) return;
     const onKey = (event: KeyboardEvent) => {
+      if (!editingRef.current) return;
       const isBack = event.keyCode === RemoteKey.Back || event.key === 'Backspace' || event.key === 'Escape';
       if (!isBack) return;
       event.preventDefault();
@@ -991,15 +1002,22 @@ export function Settings() {
       setEditing(undefined);
       setIsDraft(false);
     };
+    // Registered after `initVirtualKeyboard`'s capture listener, so the keyboard
+    // still owns Back while it is open.
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [editing]);
+  }, [editingId]);
 
   // Swapping views rebuilds the pane, so focus has to be re-seated by hand.
   useEffect(() => {
-    const timer = window.setTimeout(() => setFocus(editing ? PANE_KEY : NAV_KEY), 60);
+    const timer = window.setTimeout(() => {
+      // The virtual keyboard holds DOM focus on the input it is attached to;
+      // moving spatial focus now would blur it and end the editing session.
+      if (isKeyboardOpen()) return;
+      setFocus(editingId === undefined ? NAV_KEY : PANE_KEY);
+    }, 60);
     return () => window.clearTimeout(timer);
-  }, [editing]);
+  }, [editingId]);
 
   const hints = useMemo<Record<CategoryId, string>>(() => {
     const active = settings.sources.filter((source) => source.enabled).length;
