@@ -163,7 +163,7 @@ ares-device --system-info --device tv # should print modelName / sdkVersion
 npm run webos:deploy
 ```
 
-That runs the build, packages `dist/` into `out/com.deck.player_0.1.0_all.ipk`,
+That runs the build, packages `dist/` into `out/com.deck.player_0.6.0_all.ipk`,
 installs it and launches it. Individual steps are also available:
 
 ```bash
@@ -266,3 +266,9 @@ Check yours under **Settings → General → TV Information → webOS TV version
 - Manual "identify / fix match" dialog when the scraper guesses wrong
 - Collections shelf driven by TMDB recommendations
 - A tiny Node relay for SMB shares and CORS-less DLNA servers, if USB stays blocked
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 Rachid ALLIA

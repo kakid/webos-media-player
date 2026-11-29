@@ -6,7 +6,7 @@
   "largeIcon": "largeIcon.png",
   "type": "web",
   "vendor": "Self-hosted",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "appDescription": "Poster-wall media player for your own library",
   "resolution": "1920x1080",
   "iconColor": "#0d1117",

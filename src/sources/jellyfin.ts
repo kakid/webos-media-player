@@ -13,7 +13,7 @@ import type {
 import { fetchWithTimeout, type TimedRequestInit } from '../utils/net';
 
 const CLIENT = 'Deck';
-const VERSION = '0.1.0';
+const VERSION = '0.6.0';
 const PAGE_SIZE = 200;
 const AUTH_PATH = '/Users/AuthenticateByName';
 /** A 200-item page with media streams can take a while on a busy NAS. */
