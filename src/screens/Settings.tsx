@@ -1,6 +1,6 @@
 import { FocusContext, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, Chip, Field, Spinner, Toggle, scrollIntoView } from '../components/ui';
 import { DlnaDiscovery, DlnaFolderPicker } from '../components/DlnaSetup';
 import { newSourceId, hasBuiltinTmdbKey, useSettings } from '../library/settings';
@@ -10,7 +10,7 @@ import { createAdapter, SOURCE_LABELS } from '../sources/registry';
 import type { DlnaConfig, JellyfinConfig, SourceConfig, SourceKind, UsbConfig } from '../sources/types';
 import { getDeviceInfo, isWebOS } from '../platform/webos';
 import { isKeyboardOpen } from '../platform/keyboard';
-import { RemoteKey } from '../platform/keys';
+import { useBackHandler } from '../platform/back';
 
 const PANE_KEY = 'SETTINGS_PANE';
 const NAV_KEY = 'SETTINGS_NAV';
@@ -615,7 +615,6 @@ function LibraryPane() {
   const videos = useLibrary((state) => state.videos.length);
   const movies = useLibrary((state) => state.movies.size);
   const series = useLibrary((state) => state.series.size);
-  const reload = useLibrary((state) => state.reload);
   const enabled = useSettings((state) => state.sources.filter((source) => source.enabled).length);
 
   const busy = indexer.phase === 'scanning' || indexer.phase === 'scraping';
@@ -624,10 +623,8 @@ function LibraryPane() {
       ? Math.round((indexer.scraped / indexer.scrapeTotal) * 100)
       : undefined;
 
-  const scan = async (rescrape = false) => {
-    await indexer.run({ rescrape });
-    await reload();
-  };
+  // The indexer refreshes the library itself as results come in.
+  const scan = (rescrape = false) => indexer.run({ rescrape });
 
   return (
     <>
@@ -973,6 +970,7 @@ export function Settings() {
   const settings = useSettings();
   const indexer = useIndexer();
   const videos = useLibrary((state) => state.videos.length);
+  const purgeSource = useLibrary((state) => state.purgeSource);
 
   const [category, setCategory] = useState<CategoryId>('sources');
   const [editing, setEditing] = useState<SourceConfig | undefined>();
@@ -985,28 +983,13 @@ export function Settings() {
   // the editor session (is one open, and on which source) rather than the draft
   // object; re-running them mid-edit would pull focus out of the field.
   const editingId = editing?.id;
-  const editingRef = useRef(editing);
-  useEffect(() => {
-    editingRef.current = editing;
-  });
 
-  // Back closes the source editor before it leaves the screen.
-  useEffect(() => {
-    if (editingId === undefined) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!editingRef.current) return;
-      const isBack = event.keyCode === RemoteKey.Back || event.key === 'Backspace' || event.key === 'Escape';
-      if (!isBack) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      setEditing(undefined);
-      setIsDraft(false);
-    };
-    // Registered after `initVirtualKeyboard`'s capture listener, so the keyboard
-    // still owns Back while it is open.
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [editingId]);
+  // Back closes the source editor before it leaves the screen. The virtual
+  // keyboard still owns Back while it is open (see platform/back).
+  useBackHandler(() => {
+    setEditing(undefined);
+    setIsDraft(false);
+  }, editingId !== undefined);
 
   // Swapping views rebuilds the pane, so focus has to be re-seated by hand.
   useEffect(() => {
@@ -1064,6 +1047,7 @@ export function Settings() {
               onChange={editSource}
               onDelete={() => {
                 settings.removeSource(editing.id);
+                void purgeSource(editing.id);
                 setEditing(undefined);
                 setIsDraft(false);
               }}

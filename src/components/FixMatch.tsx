@@ -7,7 +7,7 @@ import { Button, Chip, Field, scrollIntoView } from './ui';
 import { hasTmdbKey, searchCandidates, type TmdbCandidate } from '../metadata/tmdb';
 import { rematchMovie, rematchSeries, renameMovie, renameSeries } from '../library/rematch';
 import { useLibrary } from '../library/store';
-import { RemoteKey } from '../platform/keys';
+import { useBackHandler } from '../platform/back';
 import type { MovieRecord, SeriesRecord } from '../types';
 
 const PANEL_KEY = 'EDITOR';
@@ -112,19 +112,11 @@ export function FixMatch({ record, kind, fileTitle, fileName, fileCount = 1, onC
   }, []);
 
   // Back steps out of the confirmation before it leaves the editor.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const isBack = event.keyCode === RemoteKey.Back || event.key === 'Backspace' || event.key === 'Escape';
-      if (!isBack) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (applying) return;
-      if (pending) setPending(undefined);
-      else onClose();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose, pending, applying]);
+  useBackHandler(() => {
+    if (applying) return;
+    if (pending) setPending(undefined);
+    else onClose();
+  });
 
   useEffect(() => {
     if (!pending) return;

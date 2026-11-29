@@ -2,7 +2,16 @@
 
 import { create } from 'zustand';
 import type { MovieRecord, ProgressRecord, SeriesRecord, VideoRecord } from '../types';
-import { allMovies, allProgress, allSeries, allVideos, clearLibrary, saveProgress } from './db';
+import {
+  allMovies,
+  allProgress,
+  allSeries,
+  allVideos,
+  clearLibrary,
+  collectGarbage,
+  deleteSourceData,
+  saveProgress,
+} from './db';
 import { adapterFor } from '../sources/registry';
 import { useSettings } from './settings';
 
@@ -14,6 +23,8 @@ interface LibraryState {
   progress: Map<string, ProgressRecord>;
   reload: () => Promise<void>;
   wipe: () => Promise<void>;
+  /** Drops everything a removed source added: files, their progress, orphaned titles. */
+  purgeSource: (sourceId: string) => Promise<void>;
   recordProgress: (video: VideoRecord, positionMs: number, durationMs: number) => Promise<void>;
   markWatched: (videoId: string, watched: boolean) => Promise<void>;
 }
@@ -43,6 +54,12 @@ export const useLibrary = create<LibraryState>((set, get) => ({
 
   async wipe() {
     await clearLibrary();
+    await get().reload();
+  },
+
+  async purgeSource(sourceId) {
+    await deleteSourceData(sourceId);
+    await collectGarbage();
     await get().reload();
   },
 

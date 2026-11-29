@@ -72,6 +72,7 @@ export class DlnaAdapter implements MediaSourceAdapter {
   private async browse(
     objectId: string,
     startingIndex: number,
+    signal?: AbortSignal,
   ): Promise<{ didl: Document; returned: number; total: number }> {
     const controlUrl = await this.discoverControlUrl();
     const envelope =
@@ -94,6 +95,7 @@ export class DlnaAdapter implements MediaSourceAdapter {
         SOAPAction: `"${CONTENT_DIRECTORY}#Browse"`,
       },
       body: envelope,
+      signal,
     });
     if (!response.ok) throw new Error(`Browse failed with ${response.status}`);
 
@@ -211,7 +213,7 @@ export class DlnaAdapter implements MediaSourceAdapter {
         if (signal?.aborted) return;
         let page;
         try {
-          page = await this.browse(folder.id, startingIndex);
+          page = await this.browse(folder.id, startingIndex, signal);
         } catch {
           break; // Skip folders the server refuses to list.
         }

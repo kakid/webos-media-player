@@ -2,6 +2,7 @@
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { MovieRecord, ProgressRecord, SeriesRecord, VideoRecord } from '../types';
+import { mergeVideoRecord } from './merge';
 
 interface LibrarySchema extends DBSchema {
   videos: {
@@ -65,12 +66,61 @@ export async function putVideos(records: VideoRecord[]): Promise<void> {
   await tx.done;
 }
 
+/**
+ * Stores scraper results over the records they were read from, skipping files
+ * the user re-matched, or whose source was removed, while the scraper ran.
+ */
+export async function putVideosUnlessLocked(records: VideoRecord[]): Promise<void> {
+  const database = await db();
+  const tx = database.transaction('videos', 'readwrite');
+  await Promise.all(
+    records.map(async (record) => {
+      const stored = await tx.store.get(record.id);
+      if (stored && !stored.locked) await tx.store.put(record);
+    }),
+  );
+  await tx.done;
+}
+
+/** Stores freshly scanned records, merged with what is already known about them. */
+export async function upsertScannedVideos(records: VideoRecord[]): Promise<VideoRecord[]> {
+  const database = await db();
+  const tx = database.transaction('videos', 'readwrite');
+  const merged = await Promise.all(
+    records.map(async (fresh) => {
+      const record = mergeVideoRecord(await tx.store.get(fresh.id), fresh);
+      await tx.store.put(record);
+      return record;
+    }),
+  );
+  await tx.done;
+  return merged;
+}
+
+/** Writes metadata a source supplied, leaving records the user corrected alone. */
+export async function putHintRecords(movies: MovieRecord[], series: SeriesRecord[]): Promise<void> {
+  if (movies.length === 0 && series.length === 0) return;
+  const database = await db();
+  const tx = database.transaction(['movies', 'series'], 'readwrite');
+  const movieStore = tx.objectStore('movies');
+  const seriesStore = tx.objectStore('series');
+  await Promise.all([
+    ...movies.map(async (movie) => {
+      if (!(await movieStore.get(movie.id))?.locked) await movieStore.put(movie);
+    }),
+    ...series.map(async (show) => {
+      if (!(await seriesStore.get(show.id))?.locked) await seriesStore.put(show);
+    }),
+  ]);
+  await tx.done;
+}
+
 export async function putMovie(record: MovieRecord): Promise<void> {
-  (await db()).put('movies', record);
+  await (await db()).put('movies', record);
 }
 
 export async function putSeries(record: SeriesRecord): Promise<void> {
-  (await db()).put('series', record);
+  await (await db()).put('series', record);
 }
 
 export async function allVideos(): Promise<VideoRecord[]> {
@@ -94,7 +144,7 @@ export async function getVideo(id: string): Promise<VideoRecord | undefined> {
 }
 
 export async function saveProgress(record: ProgressRecord): Promise<void> {
-  (await db()).put('progress', record);
+  await (await db()).put('progress', record);
 }
 
 export async function videosBySource(sourceId: string): Promise<VideoRecord[]> {
@@ -110,11 +160,23 @@ export async function videosBySeries(seriesId: string): Promise<VideoRecord[]> {
 }
 
 export async function deleteMovie(id: string): Promise<void> {
-  (await db()).delete('movies', id);
+  await (await db()).delete('movies', id);
 }
 
 export async function deleteSeries(id: string): Promise<void> {
-  (await db()).delete('series', id);
+  await (await db()).delete('series', id);
+}
+
+/** Forgets every file a source contributed, with its watch progress. */
+export async function deleteSourceData(sourceId: string): Promise<number> {
+  const database = await db();
+  const tx = database.transaction(['videos', 'progress'], 'readwrite');
+  const videos = tx.objectStore('videos');
+  const progress = tx.objectStore('progress');
+  const ids = await videos.index('bySource').getAllKeys(sourceId);
+  await Promise.all(ids.flatMap((id) => [videos.delete(id), progress.delete(id)]));
+  await tx.done;
+  return ids.length;
 }
 
 /** Removes everything belonging to a source that a rescan no longer reports. */

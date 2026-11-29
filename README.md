@@ -66,9 +66,11 @@ pointing it at the same folders is by far the shortest path to a Nova-like exper
 npm install
 npm run icons     # generates the webOS launcher icons
 npm run dev       # http://localhost:5173
+npm test          # unit tests (Vitest, IndexedDB faked in memory)
 ```
 
-Use the arrow keys and Enter as a stand-in for the remote; Backspace acts as Back.
+Use the arrow keys and Enter as a stand-in for the remote; Escape, or Backspace
+outside a text field, acts as Back.
 
 > **Note on this workspace path:** the folder name contains `&`, which breaks npm's
 > Windows `.bin` shims and `npx`. If `npm run dev` fails, call the tools directly:

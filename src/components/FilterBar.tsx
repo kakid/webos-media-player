@@ -12,7 +12,7 @@ import { FocusContext, setFocus } from '@noriginmedia/norigin-spatial-navigation
 import { useFocusable } from '../platform/focus';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { scrollIntoView } from './ui';
-import { RemoteKey } from '../platform/keys';
+import { useBackHandler } from '../platform/back';
 import type { Facets } from '../library/grouping';
 import type { GroupBy, LibraryFilter, SortKey } from '../types';
 
@@ -105,19 +105,8 @@ function Menu({
 
   useEffect(() => () => onFocusChange(false), [onFocusChange]);
 
-  // Back must close the popover, not leave the screen, so intercept in the
-  // capture phase before App's global Back handler sees it.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const isBack = event.keyCode === RemoteKey.Back || event.key === 'Backspace' || event.key === 'Escape';
-      if (!isBack) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+  // Back closes the popover instead of leaving the screen.
+  useBackHandler(onClose);
 
   return (
     <FocusContext.Provider value={focusKey}>

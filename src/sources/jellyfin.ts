@@ -10,10 +10,14 @@ import type {
   ScanProgress,
   SubtitleTrack,
 } from './types';
+import { fetchWithTimeout, type TimedRequestInit } from '../utils/net';
 
 const CLIENT = 'Vitrine';
 const VERSION = '0.1.0';
 const PAGE_SIZE = 200;
+const AUTH_PATH = '/Users/AuthenticateByName';
+/** A 200-item page with media streams can take a while on a busy NAS. */
+const REQUEST_TIMEOUT_MS = 30_000;
 
 function deviceId(): string {
   const key = 'novaos.deviceId';
@@ -85,8 +89,9 @@ export class JellyfinAdapter implements MediaSourceAdapter {
     return `MediaBrowser ${parts.join(', ')}`;
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const response = await fetch(this.base + path, {
+  private async request<T>(path: string, init: TimedRequestInit = {}, retried = false): Promise<T> {
+    const response = await fetchWithTimeout(this.base + path, {
+      timeoutMs: REQUEST_TIMEOUT_MS,
       ...init,
       headers: {
         'Content-Type': 'application/json',
@@ -95,33 +100,27 @@ export class JellyfinAdapter implements MediaSourceAdapter {
       },
     });
     if (response.status === 401) {
-      // Token expired: log in again once, then retry.
-      this.config = { ...this.config, accessToken: undefined };
-      await this.login();
-      const retry = await fetch(this.base + path, {
-        ...init,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: this.authHeader(),
-          ...(init.headers ?? {}),
-        },
-      });
-      if (!retry.ok) throw new Error(`Jellyfin ${retry.status} on ${path}`);
-      return retry.status === 204 ? (undefined as T) : ((await retry.json()) as T);
+      // Retrying a rejected sign-in would loop forever and can trip the
+      // server's failed-login lockout.
+      if (path.startsWith(AUTH_PATH)) throw new Error('Jellyfin rejected the user name or password.');
+      if (!retried) {
+        // The token expired or was revoked: sign in again once, then retry.
+        this.config = { ...this.config, accessToken: undefined, userId: undefined };
+        await this.login(init.signal ?? undefined);
+        return this.request<T>(path, init, true);
+      }
     }
     if (!response.ok) throw new Error(`Jellyfin ${response.status} on ${path}`);
     return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
   }
 
-  private async login(): Promise<void> {
+  private async login(signal?: AbortSignal): Promise<void> {
     if (this.config.accessToken && this.config.userId) return;
-    const data = await this.request<{ AccessToken: string; User: { Id: string } }>(
-      '/Users/AuthenticateByName',
-      {
-        method: 'POST',
-        body: JSON.stringify({ Username: this.config.username, Pw: this.config.password }),
-      },
-    );
+    const data = await this.request<{ AccessToken: string; User: { Id: string } }>(AUTH_PATH, {
+      method: 'POST',
+      body: JSON.stringify({ Username: this.config.username, Pw: this.config.password }),
+      signal,
+    });
     this.config = { ...this.config, accessToken: data.AccessToken, userId: data.User.Id };
     this.onConfigChange?.(this.config);
   }
@@ -217,7 +216,7 @@ export class JellyfinAdapter implements MediaSourceAdapter {
     onProgress?: (progress: ScanProgress) => void,
     signal?: AbortSignal,
   ): AsyncGenerator<DiscoveredVideo[]> {
-    await this.login();
+    await this.login(signal);
     let startIndex = 0;
     let total = Infinity;
     let discovered = 0;
@@ -248,6 +247,7 @@ export class JellyfinAdapter implements MediaSourceAdapter {
 
       const page = await this.request<{ Items: JellyfinItem[]; TotalRecordCount: number }>(
         `/Items?${params.toString()}`,
+        { signal },
       );
       total = page.TotalRecordCount;
       const batch = page.Items.map((item) => this.toDiscovered(item));

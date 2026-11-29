@@ -22,11 +22,37 @@ import {
   allVideos,
   collectGarbage,
   pruneSource,
+  putHintRecords,
   putMovie,
   putSeries,
-  putVideos,
+  putVideosUnlessLocked,
+  upsertScannedVideos,
 } from './db';
 import { useSettings } from './settings';
+import { useLibrary } from './store';
+
+/** How often the UI catches up with a running scan; each reload re-renders the screens. */
+const RELOAD_INTERVAL_MS = 2500;
+
+let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+let lastReloadAt = 0;
+
+function reloadLibrary(): Promise<void> {
+  clearTimeout(reloadTimer);
+  reloadTimer = undefined;
+  lastReloadAt = Date.now();
+  return useLibrary
+    .getState()
+    .reload()
+    .catch((error: unknown) => console.warn('Library reload failed', error));
+}
+
+/** Lets new posters show up while a scan runs, without reloading on every batch. */
+function scheduleReload(): void {
+  if (reloadTimer !== undefined) return;
+  const wait = Math.max(0, lastReloadAt + RELOAD_INTERVAL_MS - Date.now());
+  reloadTimer = setTimeout(() => void reloadLibrary(), wait);
+}
 
 export type IndexPhase = 'idle' | 'scanning' | 'scraping' | 'done' | 'error';
 
@@ -46,8 +72,10 @@ interface IndexerActions {
 }
 
 let controller: AbortController | undefined;
+/** The run in flight; a cancelled run keeps it until it has actually unwound. */
+let running: Promise<void> | undefined;
 
-export const useIndexer = create<IndexerState & IndexerActions>((set, get) => ({
+export const useIndexer = create<IndexerState & IndexerActions>((set) => ({
   phase: 'idle',
   discovered: 0,
   scraped: 0,
@@ -61,21 +89,39 @@ export const useIndexer = create<IndexerState & IndexerActions>((set, get) => ({
   },
 
   async run(options) {
-    if (get().phase === 'scanning' || get().phase === 'scraping') return;
-
-    controller = new AbortController();
-    const { signal } = controller;
-    const errors: string[] = [];
-    set({ phase: 'scanning', discovered: 0, scraped: 0, scrapeTotal: 0, errors, currentLabel: '' });
-
-    const settings = useSettings.getState();
-    const enabled = settings.sources.filter((s) => s.enabled);
-
-    if (enabled.length === 0) {
-      set({ phase: 'done', currentLabel: 'No sources configured', lastRunAt: Date.now() });
-      return;
+    if (running) {
+      if (!controller?.signal.aborted) return running;
+      // Scan pressed again right after Cancel: let the old run unwind first.
+      await running;
+      if (running) return running;
     }
+    const current = runIndexer(set, options);
+    running = current;
+    try {
+      await current;
+    } finally {
+      if (running === current) running = undefined;
+    }
+  },
+}));
 
+type SetIndexer = (patch: Partial<IndexerState>) => void;
+
+async function runIndexer(set: SetIndexer, options?: { rescrape?: boolean }): Promise<void> {
+  controller = new AbortController();
+  const { signal } = controller;
+  const errors: string[] = [];
+  set({ phase: 'scanning', discovered: 0, scraped: 0, scrapeTotal: 0, errors, currentLabel: '' });
+
+  const settings = useSettings.getState();
+  const enabled = settings.sources.filter((s) => s.enabled);
+
+  if (enabled.length === 0) {
+    set({ phase: 'done', currentLabel: 'No sources configured', lastRunAt: Date.now() });
+    return;
+  }
+
+  try {
     let discovered = 0;
     for (const config of enabled) {
       if (signal.aborted) break;
@@ -85,17 +131,18 @@ export const useIndexer = create<IndexerState & IndexerActions>((set, get) => ({
         );
         set({ discovered });
       } catch (error) {
+        if (signal.aborted) break;
         errors.push(`${config.label}: ${(error as Error).message}`);
         set({ errors: [...errors] });
       }
     }
 
-    await collectGarbage();
-
     if (signal.aborted) {
       set({ phase: 'idle', currentLabel: '' });
       return;
     }
+
+    await collectGarbage();
 
     if (settings.scrapeEnabled && hasTmdbKey()) {
       set({ phase: 'scraping', currentLabel: 'Fetching metadata…' });
@@ -109,13 +156,27 @@ export const useIndexer = create<IndexerState & IndexerActions>((set, get) => ({
       }
     }
 
+    if (signal.aborted) {
+      set({ phase: 'idle', currentLabel: '' });
+      return;
+    }
+
     set({
       phase: errors.length > 0 ? 'error' : 'done',
       currentLabel: '',
       lastRunAt: Date.now(),
     });
-  },
-}));
+  } finally {
+    await reloadLibrary();
+  }
+}
+
+/** A scanned file plus the movie/series record its source already described. */
+interface ScannedVideo {
+  record: VideoRecord;
+  movie?: MovieRecord;
+  series?: SeriesRecord;
+}
 
 async function scanSource(
   config: SourceConfig,
@@ -125,15 +186,29 @@ async function scanSource(
   const adapter = createAdapter(config);
   const keepIds = new Set<string>();
   let count = 0;
+  // Removing a source mid-scan purges its files; writing more would bring them back.
+  const removed = () => !useSettings.getState().sources.some((source) => source.id === config.id);
 
   for await (const batch of adapter.scan((progress) => onLabel(progress.currentPath ?? ''), signal)) {
-    if (signal.aborted) break;
-    const records = batch
-      .filter((video) => !isJunk(video.path))
-      .map((video) => toVideoRecord(video, config.id));
-    records.forEach((record) => keepIds.add(record.id));
-    await putVideos(records);
-    count += records.length;
+    if (signal.aborted || removed()) return count;
+    const scanned = batch.filter((video) => !isJunk(video.path)).map((video) => toScanned(video, config.id));
+    scanned.forEach(({ record }) => keepIds.add(record.id));
+
+    const merged = await upsertScannedVideos(scanned.map(({ record }) => record));
+
+    // Only metadata a stored file still points at is worth writing: a locked
+    // file keeps its hand-picked match instead of the source's.
+    const movies = new Map<string, MovieRecord>();
+    const series = new Map<string, SeriesRecord>();
+    merged.forEach((record, index) => {
+      const { movie, series: show } = scanned[index];
+      if (movie && record.movieId === movie.id) movies.set(movie.id, movie);
+      if (show && record.seriesId === show.id) series.set(show.id, show);
+    });
+    await putHintRecords([...movies.values()], [...series.values()]);
+
+    count += scanned.length;
+    scheduleReload();
   }
 
   if (!signal.aborted && keepIds.size > 0) await pruneSource(config.id, keepIds);
@@ -147,7 +222,7 @@ function slug(value: string): string {
     .replace(/^-|-$/g, '');
 }
 
-function toVideoRecord(video: DiscoveredVideo, sourceId: string): VideoRecord {
+function toScanned(video: DiscoveredVideo, sourceId: string): ScannedVideo {
   const parsed = parseFileName(video.path || video.name);
   const hint = video.hint ?? {};
   const kind = hint.kind ?? parsed.kind;
@@ -181,38 +256,44 @@ function toVideoRecord(video: DiscoveredVideo, sourceId: string): VideoRecord {
     record.episodeStillUrl = hint.stillUrl;
   }
 
-  if (preScraped) attachHintRecords(record, hint, sourceId);
-  return record;
+  return preScraped ? { record, ...hintRecords(record, hint, sourceId) } : { record };
 }
 
-/** Creates movie/series records straight from a source that already scraped. */
-function attachHintRecords(record: VideoRecord, hint: MetadataHint, sourceId: string): void {
+/** Builds movie/series records straight from a source that already scraped, and links the file to them. */
+function hintRecords(
+  record: VideoRecord,
+  hint: MetadataHint,
+  sourceId: string,
+): { movie?: MovieRecord; series?: SeriesRecord } {
   const now = Date.now();
   if (record.kind === 'episode') {
     const title = hint.seriesTitle ?? hint.title ?? record.guessedTitle ?? 'Unknown';
     const id = hint.seriesId ? `${sourceId}:tv:${hint.seriesId}` : `hint:tv:${slug(title)}`;
     record.seriesId = id;
-    void putSeries({
-      id,
-      title,
-      sortTitle: sortableTitle(title),
-      year: hint.year,
-      overview: undefined,
-      posterUrl: hint.posterUrl,
-      backdropUrl: hint.backdropUrl,
-      genres: hint.genres ?? [],
-      rating: hint.rating,
-      cast: [],
-      creators: [],
-      networks: [],
-      seasons: [],
-      updatedAt: now,
-    } satisfies SeriesRecord);
-  } else {
-    const title = hint.title ?? record.guessedTitle ?? 'Unknown';
-    const id = `${sourceId}:movie:${slug(title)}-${hint.year ?? 'na'}`;
-    record.movieId = id;
-    void putMovie({
+    return {
+      series: {
+        id,
+        title,
+        sortTitle: sortableTitle(title),
+        year: hint.year,
+        overview: undefined,
+        posterUrl: hint.posterUrl,
+        backdropUrl: hint.backdropUrl,
+        genres: hint.genres ?? [],
+        rating: hint.rating,
+        cast: [],
+        creators: [],
+        networks: [],
+        seasons: [],
+        updatedAt: now,
+      },
+    };
+  }
+  const title = hint.title ?? record.guessedTitle ?? 'Unknown';
+  const id = `${sourceId}:movie:${slug(title)}-${hint.year ?? 'na'}`;
+  record.movieId = id;
+  return {
+    movie: {
       id,
       title,
       sortTitle: sortableTitle(title),
@@ -227,8 +308,8 @@ function attachHintRecords(record: VideoRecord, hint: MetadataHint, sourceId: st
       directors: [],
       studios: [],
       updatedAt: now,
-    } satisfies MovieRecord);
-  }
+    },
+  };
 }
 
 /**
@@ -265,7 +346,9 @@ async function scrapeLibrary(
 
   const total = movieGroups.size + seriesGroups.size;
   let done = 0;
-  const touched: VideoRecord[] = [];
+
+  const skipped = pending.filter((v) => v.scrapeState === 'skipped');
+  if (skipped.length > 0) await putVideosUnlessLocked(skipped);
 
   for (const group of movieGroups.values()) {
     if (signal.aborted) break;
@@ -287,7 +370,7 @@ async function scrapeLibrary(
     } catch {
       group.forEach((video) => (video.scrapeState = 'failed'));
     }
-    touched.push(...group);
+    await saveScraped(group);
     done += 1;
     onProgress(done, total, sample.guessedTitle ?? sample.fileName);
   }
@@ -333,11 +416,14 @@ async function scrapeLibrary(
     } catch {
       group.forEach((video) => (video.scrapeState = 'failed'));
     }
-    touched.push(...group);
+    await saveScraped(group);
     done += 1;
     onProgress(done, total, sample.guessedTitle ?? sample.fileName);
   }
+}
 
-  const skipped = pending.filter((v) => v.scrapeState === 'skipped');
-  await putVideos([...touched, ...skipped]);
+/** Saves one title's worth of results straight away, so its poster shows up mid-scrape. */
+async function saveScraped(group: VideoRecord[]): Promise<void> {
+  await putVideosUnlessLocked(group);
+  scheduleReload();
 }

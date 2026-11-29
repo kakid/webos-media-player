@@ -16,8 +16,8 @@ import { Search } from './screens/Search';
 import { Settings } from './screens/Settings';
 import { useLibrary } from './library/store';
 import { useSettings } from './library/settings';
-import { RemoteKey } from './platform/keys';
 import { initVirtualKeyboard } from './platform/keyboard';
+import { backDestination, initBackKey, setBackFallback } from './platform/back';
 import { initPointerInput } from './platform/pointer';
 import { closeApp } from './platform/webos';
 
@@ -30,10 +30,14 @@ init({
 
 initPointerInput();
 initVirtualKeyboard();
+initBackKey();
+
+/** Screens the tab rail switches between; they replace each other in history. */
+const TAB_PATHS = ['/movies', '/series', '/videos', '/search', '/settings'] as const;
 
 function Shell() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, key: locationKey } = useLocation();
   const reload = useLibrary((state) => state.reload);
   const posterSize = useSettings((state) => state.posterSize);
 
@@ -47,20 +51,19 @@ function Shell() {
     document.body.dataset.poster = posterSize;
   }, [posterSize]);
 
-  // The player owns its own Back handling; everywhere else Back goes up a level.
-  useEffect(() => {
-    if (inPlayer) return;
-    const onKey = (event: KeyboardEvent) => {
-      const isBack =
-        event.keyCode === RemoteKey.Back || event.key === 'Backspace' || event.key === 'Escape';
-      if (!isBack) return;
-      event.preventDefault();
-      if (pathname === '/') closeApp();
-      else navigate(-1);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [inPlayer, navigate, pathname]);
+  // Overlays and the player claim Back themselves (platform/back); otherwise
+  // Back goes up a level.
+  useEffect(
+    () =>
+      setBackFallback(() => {
+        // React Router marks the entry the app started on with key 'default'.
+        const destination = backDestination(pathname, locationKey === 'default', TAB_PATHS);
+        if (destination === 'exit') closeApp();
+        else if (destination === 'history') navigate(-1);
+        else navigate(destination, { replace: true });
+      }),
+    [navigate, pathname, locationKey],
+  );
 
   // Land focus on the freshly mounted screen, falling back to the nav rail.
   // Tabs select on focus, so a route change driven from the rail must leave

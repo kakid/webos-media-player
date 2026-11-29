@@ -1,9 +1,12 @@
 /** Minimal TMDB v3 client: search + details, with request coalescing and caching. */
 
 import type { MovieRecord, Person, SeriesRecord, SeasonInfo } from '../types';
+import { fetchWithTimeout } from '../utils/net';
 
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p';
+const REQUEST_TIMEOUT_MS = 15_000;
+const MAX_RATE_LIMIT_RETRIES = 3;
 
 export const posterUrl = (path?: string | null, size = 'w500') =>
   path ? `${IMG}/${size}${path}` : undefined;
@@ -69,16 +72,20 @@ async function get<T>(path: string, params: Record<string, string | number | und
   if (existing) return existing as Promise<T>;
 
   const request = (async () => {
-    await throttle();
-    const response = await fetch(url.toString());
-    if (response.status === 429) {
-      await new Promise((r) => setTimeout(r, 2000));
-      return get<T>(path, params);
+    for (let attempt = 0; ; attempt += 1) {
+      await throttle();
+      const response = await fetchWithTimeout(url.toString(), { timeoutMs: REQUEST_TIMEOUT_MS });
+      if (response.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) {
+        const retryAfter = Number(response.headers.get('Retry-After'));
+        const waitMs = retryAfter > 0 ? Math.min(retryAfter, 30) * 1000 : 2000 * (attempt + 1);
+        await new Promise((r) => setTimeout(r, waitMs));
+        continue;
+      }
+      if (!response.ok) throw new Error(`TMDB ${response.status} on ${path}`);
+      const json = (await response.json()) as T;
+      cache.set(key, { at: Date.now(), value: json });
+      return json;
     }
-    if (!response.ok) throw new Error(`TMDB ${response.status} on ${path}`);
-    const json = (await response.json()) as T;
-    cache.set(key, { at: Date.now(), value: json });
-    return json;
   })().finally(() => inflight.delete(key));
 
   inflight.set(key, request);

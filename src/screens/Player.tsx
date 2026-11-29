@@ -14,6 +14,7 @@ import { episodesOf, pad } from '../library/grouping';
 import { adapterFor } from '../sources/registry';
 import { keepScreenOn } from '../platform/webos';
 import { RemoteKey } from '../platform/keys';
+import { useBackHandler } from '../platform/back';
 import { formatClock } from '../utils/format';
 import type { VideoRecord } from '../types';
 
@@ -182,23 +183,18 @@ export function Player() {
 
   // --- Remote key handling ----------------------------------------------
 
+  // Back closes the track panel first, then leaves the player.
+  useBackHandler(() => {
+    if (panel !== 'none') setPanel('none');
+    else leave();
+  });
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (panel !== 'none') {
-        if (event.keyCode === RemoteKey.Back || event.key === 'Backspace' || event.key === 'Escape') {
-          event.preventDefault();
-          setPanel('none');
-        }
-        return;
-      }
+      // The open panel navigates with spatial focus.
+      if (panel !== 'none') return;
 
       switch (event.keyCode) {
-        case RemoteKey.Back:
-        case RemoteKey.Escape:
-          event.preventDefault();
-          if (osdVisible) leave();
-          else setOsdVisible(false), leave();
-          break;
         case RemoteKey.Enter:
         case RemoteKey.PlayPause:
           event.preventDefault();

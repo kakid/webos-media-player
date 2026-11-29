@@ -9,6 +9,7 @@
  */
 
 import { getLocalNetworks, type Ipv4Network } from '../platform/webos';
+import { fetchWithTimeout, TimeoutError, type TimedRequestInit } from '../utils/net';
 
 const PROBE_TIMEOUT = 4000;
 const BATCH_SIZE = 5;
@@ -67,15 +68,20 @@ export const viaRelay = (url: string): string =>
  * `fetch` reports every pre-response failure as a bare "Failed to fetch", which
  * hides the three causes users actually hit. Re-throw with the distinction.
  */
-export async function fetchOrExplain(url: string, init?: RequestInit): Promise<Response> {
+export async function fetchOrExplain(url: string, init?: TimedRequestInit): Promise<Response> {
   try {
-    const response = await fetch(viaRelay(url), init);
+    const response = await fetchWithTimeout(viaRelay(url), init);
     if (response.status === 502) {
       const detail = await response.text().catch(() => '');
       throw new Error(detail || 'The dev relay could not reach the server.');
     }
     return response;
   } catch (error) {
+    // A cancelled scan is not a connectivity problem worth explaining.
+    if (init?.signal?.aborted) throw error as Error;
+    if (error instanceof TimeoutError) {
+      throw new Error(`${new URL(url).hostname} stopped answering (${error.message.toLowerCase()}).`);
+    }
     const message = (error as Error).message;
     if (/relay|denied|EACCES|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED/i.test(message)) throw error as Error;
 
@@ -95,14 +101,6 @@ export function toUrl(input: string): URL {
 
 const isDescription = (body: string) => body.includes('urn:schemas-upnp-org:device');
 
-/** `AbortSignal.timeout` only landed in Chromium 103; webOS 22 ships 87. */
-function timeoutSignal(ms: number): AbortSignal {
-  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
-  const controller = new AbortController();
-  setTimeout(() => controller.abort(), ms);
-  return controller.signal;
-}
-
 interface ProbeResult {
   /** Set when this candidate really served a device description. */
   url?: string;
@@ -114,7 +112,7 @@ interface ProbeResult {
 /** Fetches one candidate, distinguishing "wrong path" from "cannot connect". */
 async function tryDescription(url: string): Promise<ProbeResult> {
   try {
-    const response = await fetch(viaRelay(url), { signal: timeoutSignal(PROBE_TIMEOUT) });
+    const response = await fetchWithTimeout(viaRelay(url), { timeoutMs: PROBE_TIMEOUT });
 
     // In dev the relay converts transport errors into a 502 it generates itself.
     if (response.status === 502) {
@@ -383,10 +381,7 @@ async function devSweep(ranges: SweepRange[]): Promise<string[] | undefined> {
  */
 async function portOpen(url: string): Promise<boolean> {
   try {
-    const response = await fetch(viaRelay(url), {
-      mode: 'no-cors',
-      signal: timeoutSignal(SWEEP_TIMEOUT),
-    });
+    const response = await fetchWithTimeout(viaRelay(url), { mode: 'no-cors', timeoutMs: SWEEP_TIMEOUT });
     // Relayed requests are same-origin, so the relay's own 502 is readable.
     return !(response.type !== 'opaque' && response.status === 502);
   } catch {
