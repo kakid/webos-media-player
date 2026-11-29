@@ -63,7 +63,7 @@ function ShelfTrack({ title, cards, onSelect, onCardFocus, wide }: ShelfProps) {
 
   return (
     <FocusContext.Provider value={focusKey}>
-      <section className="shelf">
+      <section className={wide ? 'shelf shelf--wide' : 'shelf'}>
         <header className="shelf__head">
           <h2 className="shelf__title">{title}</h2>
           <span className="shelf__count">{cards.length}</span>

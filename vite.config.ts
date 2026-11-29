@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import dgram from 'node:dgram';
 import net from 'node:net';
@@ -145,110 +145,116 @@ async function sweepRanges(ranges: SweepRange[]): Promise<string[]> {
   return open;
 }
 
-/** Dev-only companion to the relay: SSDP discovery plus this machine's LAN interfaces. */
+/** Dev/preview companion to the relay: SSDP discovery plus this machine's LAN interfaces. */
 function devSsdp(): Plugin {
+  const install = (middlewares: Connect.Server) => {
+    middlewares.use('/__ssdp', (_req, res) => {
+      void (async () => {
+        let servers: SsdpHit[] = [];
+        try {
+          servers = await mSearch();
+        } catch {
+          /* Report an empty result; the client falls back to a subnet sweep. */
+        }
+        res.setHeader('content-type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ networks: localIPv4(), servers }));
+      })();
+    });
+
+    // A browser caps connections per origin at six, which turns a subnet sweep
+    // into a ten-minute affair. Node has no such limit.
+    middlewares.use('/__sweep', (req, res) => {
+      void (async () => {
+        const ranges = (new URL(req.url ?? '/', 'http://relay.invalid').searchParams.get('ranges') ?? '')
+          .split(',')
+          .map(parseRange)
+          .filter((range): range is SweepRange => !!range)
+          .slice(0, MAX_SWEEP_SUBNETS);
+
+        res.setHeader('content-type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ hosts: await sweepRanges(ranges) }));
+      })();
+    });
+  };
+
   return {
     name: 'dev-ssdp',
     apply: 'serve',
-    configureServer(server) {
-      server.middlewares.use('/__ssdp', (_req, res) => {
-        void (async () => {
-          let servers: SsdpHit[] = [];
-          try {
-            servers = await mSearch();
-          } catch {
-            /* Report an empty result; the client falls back to a subnet sweep. */
-          }
-          res.setHeader('content-type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ networks: localIPv4(), servers }));
-        })();
-      });
-
-      // A browser caps connections per origin at six, which turns a subnet sweep
-      // into a ten-minute affair. Node has no such limit.
-      server.middlewares.use('/__sweep', (req, res) => {
-        void (async () => {
-          const ranges = (new URL(req.url ?? '/', 'http://relay.invalid').searchParams.get('ranges') ?? '')
-            .split(',')
-            .map(parseRange)
-            .filter((range): range is SweepRange => !!range)
-            .slice(0, MAX_SWEEP_SUBNETS);
-
-          res.setHeader('content-type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ hosts: await sweepRanges(ranges) }));
-        })();
-      });
-    },
+    configureServer: (server) => install(server.middlewares),
+    configurePreviewServer: (server) => install(server.middlewares),
   };
 }
 
 /**
- * Dev-only relay for servers that send no CORS headers (most DLNA/UPnP servers,
- * Synology Media Server included). Requests target the dev server's own origin,
+ * Relay for servers that send no CORS headers (most DLNA/UPnP servers, Synology
+ * Media Server included). Requests target the dev/preview server's own origin,
  * so the browser never runs a cross-origin check. Never part of a build.
  */
 function devCorsRelay(): Plugin {
+  const install = (middlewares: Connect.Server) => {
+    middlewares.use('/__relay', (req, res) => {
+      void (async () => {
+        const fail = (status: number, message: string) => {
+          res.statusCode = status;
+          res.setHeader('content-type', 'text/plain; charset=utf-8');
+          res.end(message);
+        };
+
+        const target = new URL(req.url ?? '/', 'http://relay.invalid').searchParams.get('url');
+        if (!target) return fail(400, 'missing ?url=');
+
+        let parsed: URL;
+        try {
+          parsed = new URL(target);
+        } catch {
+          return fail(400, 'malformed url');
+        }
+        // Keep this from becoming an open proxy.
+        if (!PRIVATE_HOST.test(parsed.hostname)) {
+          return fail(403, 'relay is restricted to private network addresses');
+        }
+
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk as Buffer);
+
+        const headers: Record<string, string> = {};
+        for (const name of ['content-type', 'soapaction', 'range', 'accept']) {
+          const value = req.headers[name];
+          if (typeof value === 'string') headers[name] = value;
+        }
+
+        try {
+          const method = req.method ?? 'GET';
+          const upstream = await fetch(parsed, {
+            method,
+            headers,
+            body: method === 'GET' || method === 'HEAD' ? undefined : Buffer.concat(chunks),
+          });
+          res.statusCode = upstream.status;
+          const contentType = upstream.headers.get('content-type');
+          if (contentType) res.setHeader('content-type', contentType);
+          res.end(Buffer.from(await upstream.arrayBuffer()));
+        } catch (error) {
+          // undici reports "fetch failed" and hides the real reason in `cause`.
+          const cause = (error as { cause?: { code?: string; message?: string } }).cause;
+          const code = cause?.code ?? '';
+          fail(
+            502,
+            code === 'EACCES'
+              ? `relay blocked reaching ${parsed.host} (EACCES): VPN, endpoint security ` +
+                'or a firewall on this machine is denying access to the local network'
+              : `relay failed reaching ${parsed.host}: ${code || cause?.message || (error as Error).message}`,
+          );
+        }
+      })();
+    });
+  };
+
   return {
     name: 'dev-cors-relay',
     apply: 'serve',
-    configureServer(server) {
-      server.middlewares.use('/__relay', (req, res) => {
-        void (async () => {
-          const fail = (status: number, message: string) => {
-            res.statusCode = status;
-            res.setHeader('content-type', 'text/plain; charset=utf-8');
-            res.end(message);
-          };
-
-          const target = new URL(req.url ?? '/', 'http://relay.invalid').searchParams.get('url');
-          if (!target) return fail(400, 'missing ?url=');
-
-          let parsed: URL;
-          try {
-            parsed = new URL(target);
-          } catch {
-            return fail(400, 'malformed url');
-          }
-          // Keep this from becoming an open proxy.
-          if (!PRIVATE_HOST.test(parsed.hostname)) {
-            return fail(403, 'relay is restricted to private network addresses');
-          }
-
-          const chunks: Buffer[] = [];
-          for await (const chunk of req) chunks.push(chunk as Buffer);
-
-          const headers: Record<string, string> = {};
-          for (const name of ['content-type', 'soapaction', 'range', 'accept']) {
-            const value = req.headers[name];
-            if (typeof value === 'string') headers[name] = value;
-          }
-
-          try {
-            const method = req.method ?? 'GET';
-            const upstream = await fetch(parsed, {
-              method,
-              headers,
-              body: method === 'GET' || method === 'HEAD' ? undefined : Buffer.concat(chunks),
-            });
-            res.statusCode = upstream.status;
-            const contentType = upstream.headers.get('content-type');
-            if (contentType) res.setHeader('content-type', contentType);
-            res.end(Buffer.from(await upstream.arrayBuffer()));
-          } catch (error) {
-            // undici reports "fetch failed" and hides the real reason in `cause`.
-            const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-            const code = cause?.code ?? '';
-            fail(
-              502,
-              code === 'EACCES'
-                ? `relay blocked reaching ${parsed.host} (EACCES): VPN, endpoint security ` +
-                  'or a firewall on this machine is denying access to the local network'
-                : `relay failed reaching ${parsed.host}: ${code || cause?.message || (error as Error).message}`,
-            );
-          }
-        })();
-      });
-    },
+    configureServer: (server) => install(server.middlewares),
+    configurePreviewServer: (server) => install(server.middlewares),
   };
 }
 

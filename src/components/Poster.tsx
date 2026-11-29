@@ -1,5 +1,6 @@
 import { useFocusable } from '../platform/focus';
 import { memo, useState } from 'react';
+import { cardPosterUrl } from '../metadata/tmdb';
 import type { LibraryCard } from '../types';
 import { scrollIntoView } from './ui';
 
@@ -41,9 +42,11 @@ export const Poster = memo(function Poster({ card, onPress, onFocus, wide, focus
         {showImage ? (
           <img
             className="poster__img"
-            src={card.posterUrl}
+            // Wide cards stretch past w342, so they keep the stored size.
+            src={wide ? card.posterUrl : cardPosterUrl(card.posterUrl)}
             alt=""
             loading="lazy"
+            decoding="async"
             onError={() => setBroken(true)}
           />
         ) : (

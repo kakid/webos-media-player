@@ -332,6 +332,9 @@ select {
   overflow-x: hidden;
   padding: 52px var(--gutter) 90px 40px;
   scroll-behavior: smooth;
+  /* At the TV's device pixel ratio of 1, Chromium keeps scrollers on the main
+     thread for LCD text and repaints them on every frame of a smooth scroll. */
+  will-change: scroll-position;
 }
 
 .screen__scroll::-webkit-scrollbar {
@@ -381,6 +384,7 @@ select {
 /* ---------- Poster ---------- */
 
 .poster {
+  position: relative;
   width: var(--poster-w);
   flex: 0 0 var(--poster-w);
   transition: transform 220ms var(--ease);
@@ -393,6 +397,28 @@ select {
   z-index: 5;
 }
 
+/* The lift shadow and focus ring live on their own box and fade in by opacity:
+   transitioning `box-shadow` repaints both cards on every frame of every focus
+   move, which a held arrow key turns into constant main-thread paint on a TV.
+   Earlier in tree order than the frame, so it paints underneath it. */
+.poster::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--poster-h);
+  border-radius: var(--radius);
+  box-shadow: var(--lift), 0 0 0 4px rgba(255, 255, 255, 0.9);
+  opacity: 0;
+  transition: opacity 220ms var(--ease);
+  pointer-events: none;
+}
+
+.poster--focused::before {
+  opacity: 1;
+}
+
 .poster__frame {
   position: relative;
   width: 100%;
@@ -401,13 +427,9 @@ select {
   overflow: hidden;
   background: #1c1c1e;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
-  transition: box-shadow 220ms var(--ease);
 }
 
-.poster--focused .poster__frame {
-  box-shadow: var(--lift), 0 0 0 4px rgba(255, 255, 255, 0.9);
-}
-
+.poster--wide::before,
 .poster--wide .poster__frame {
   height: calc(var(--poster-w) * 0.5625);
 }
@@ -522,8 +544,24 @@ select {
 
 /* ---------- Shelf (horizontal row) ---------- */
 
+/* Every shelf stays mounted, so the ones scrolled out of view skip style,
+   layout and paint until they come back: without this, each frame of a scroll
+   re-layerizes the whole page. The placeholder height is the shelf's real one
+   (head + track padding + card + label), so the page keeps its length; `auto`
+   then remembers the measured size where the engine supports it.
+   Paint containment clips to the shelf box, which is why the shelf itself —
+   not the track — reaches into the gutter to make room for the focus lift. */
 .shelf {
   margin-bottom: 34px;
+  margin-left: -36px;
+  content-visibility: auto;
+  contain-intrinsic-size: 1px calc(var(--poster-h) + 165px);
+  contain-intrinsic-size: auto 1px auto calc(var(--poster-h) + 165px);
+}
+
+.shelf--wide {
+  contain-intrinsic-size: 1px calc(var(--poster-w) * 0.5625 + 165px);
+  contain-intrinsic-size: auto 1px auto calc(var(--poster-w) * 0.5625 + 165px);
 }
 
 .shelf__head {
@@ -531,6 +569,7 @@ select {
   align-items: baseline;
   gap: 14px;
   margin-bottom: 4px;
+  padding-left: 36px;
 }
 
 .shelf__title {
@@ -546,16 +585,16 @@ select {
 
 /* The track is its own scrollport, so it clips the focus lift of the cards at
    its edges. `scale(1.12)` bleeds 6% of the card past each side and the ring
-   adds 4px more, so the padding has to cover both — and a matching negative
-   margin keeps the first card aligned with the shelf title. */
+   adds 4px more, so the padding has to cover both — and the shelf's matching
+   negative margin keeps the first card aligned with the shelf title. */
 .shelf__track {
   display: flex;
   gap: 26px;
   overflow-x: auto;
   overflow-y: hidden;
   padding: 30px var(--gutter) 34px 36px;
-  margin-left: -36px;
   scroll-behavior: smooth;
+  will-change: scroll-position;
 }
 
 .shelf__track::-webkit-scrollbar {

@@ -14,6 +14,17 @@ export const stillUrl = (path?: string | null, size = 'w300') =>
 export const profileUrl = (path?: string | null, size = 'w185') =>
   path ? `${IMG}/${size}${path}` : undefined;
 
+const STORED_POSTER = `${IMG}/w500/`;
+
+/**
+ * Posters are stored at w500 for the details screen, but a library card never
+ * draws one wider than ~290px. Decoding 500×750 bitmaps for every mounted card
+ * is what fills a TV's GPU memory and makes the shelves stutter, so cards ask
+ * TMDB for w342 instead. Other URLs (DLNA, Jellyfin, stills) pass through.
+ */
+export const cardPosterUrl = (url?: string): string | undefined =>
+  url?.startsWith(STORED_POSTER) ? `${IMG}/w342/${url.slice(STORED_POSTER.length)}` : url;
+
 export interface TmdbConfig {
   apiKey: string;
   language: string; // e.g. 'en-US', 'fr-FR'

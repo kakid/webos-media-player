@@ -18,6 +18,14 @@ const BATCH_SIZE = 5;
 const IS_DEV = typeof import.meta.env !== 'undefined' && import.meta.env.DEV;
 
 /**
+ * True when a Vite dev or preview server hosts the page, and with it the
+ * `/__relay`, `/__ssdp` and `/__sweep` helpers. Packaged webOS apps load from
+ * file://, where cross-origin requests to the LAN are allowed.
+ */
+const HAS_RELAY =
+  IS_DEV || (typeof location !== 'undefined' && (location.protocol === 'http:' || location.protocol === 'https:'));
+
+/**
  * Where the common media servers publish their device description, in the order
  * we try them. Synology names the file after its own network interface, which is
  * why several spellings are listed.
@@ -49,11 +57,11 @@ export const DESCRIPTION_CANDIDATES: ReadonlyArray<readonly [number, string]> = 
 ];
 
 /**
- * DLNA servers send no CORS headers, so browser-based development goes through
- * the dev server's relay. Packaged builds fetch the server directly.
+ * DLNA servers send no CORS headers, so a page served over HTTP goes through
+ * the dev/preview server's relay. Packaged builds fetch the server directly.
  */
 export const viaRelay = (url: string): string =>
-  IS_DEV ? `/__relay?url=${encodeURIComponent(url)}` : url;
+  HAS_RELAY ? `/__relay?url=${encodeURIComponent(url)}` : url;
 
 /**
  * `fetch` reports every pre-response failure as a bare "Failed to fetch", which
@@ -260,7 +268,7 @@ export interface DiscoveryOptions {
 
 /** Asks the dev server to run a real SSDP M-SEARCH on our behalf. */
 async function ssdpSearch(): Promise<{ locations: string[]; networks: Ipv4Network[] }> {
-  if (!IS_DEV) return { locations: [], networks: [] };
+  if (!HAS_RELAY) return { locations: [], networks: [] };
   try {
     const response = await fetch('/__ssdp');
     if (!response.ok) return { locations: [], networks: [] };
@@ -358,7 +366,7 @@ const hostsOf = ({ prefix, first, last }: SweepRange): string[] =>
 
 /** Asks the dev server to TCP-scan the ranges; a browser is far too slow at it. */
 async function devSweep(ranges: SweepRange[]): Promise<string[] | undefined> {
-  if (!IS_DEV) return undefined;
+  if (!HAS_RELAY) return undefined;
   try {
     const response = await fetch(`/__sweep?ranges=${encodeURIComponent(ranges.map(rangeId).join(','))}`);
     if (!response.ok) return undefined;
