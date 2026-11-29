@@ -1,6 +1,6 @@
 import { FocusContext, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Chip, Field, Spinner, Toggle, scrollIntoView } from '../components/ui';
 import { DlnaDiscovery, DlnaFolderPicker } from '../components/DlnaSetup';
 import { newSourceId, hasBuiltinTmdbKey, useSettings } from '../library/settings';
@@ -11,6 +11,7 @@ import type { DlnaConfig, JellyfinConfig, SourceConfig, SourceKind, UsbConfig } 
 import { getDeviceInfo, isWebOS } from '../platform/webos';
 import { isKeyboardOpen } from '../platform/keyboard';
 import { useBackHandler } from '../platform/back';
+import { APP_INFO, COPYRIGHT, LICENSE_TEXT } from '../about';
 
 const PANE_KEY = 'SETTINGS_PANE';
 const NAV_KEY = 'SETTINGS_NAV';
@@ -882,18 +883,198 @@ function PlaybackPane() {
   );
 }
 
+/* ---------------- About ---------------- */
+
+type AboutDoc = 'license' | 'notices';
+
+const READER_KEY = 'ABOUT_READER';
+const DOC_BUTTON_KEYS: Record<AboutDoc, string> = { license: 'ABOUT_LICENSE', notices: 'ABOUT_NOTICES' };
+
+/**
+ * Full-height viewer for license texts. A wall of text has nothing to focus,
+ * so the body itself takes focus and Up/Down scroll it a screenful at a time;
+ * Up from the top hands focus to the Back button.
+ */
+function Reader({
+  title,
+  meta,
+  onClose,
+  children,
+}: {
+  title: string;
+  meta: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  // Smooth scrolls restart from wherever the last one has got to, so quick or
+  // held presses would collapse into a single step; chain them off the target.
+  const pending = useRef({ top: 0, at: 0 });
+
+  const { ref, focused } = useFocusable<object, HTMLDivElement>({
+    focusKey: READER_KEY,
+    onArrowPress: (direction) => {
+      const body = ref.current;
+      if (!body || direction === 'left') return true;
+      if (direction === 'right') return false;
+      const now = Date.now();
+      const from = now - pending.current.at < 600 ? pending.current.top : body.scrollTop;
+      if (direction === 'up' && from <= 0) return true;
+      const step = Math.round(body.clientHeight * 0.6);
+      const top = Math.max(0, Math.min(body.scrollHeight - body.clientHeight, from + (direction === 'up' ? -step : step)));
+      pending.current = { top, at: now };
+      body.scrollTo({ top, behavior: 'smooth' });
+      return false;
+    },
+  });
+
+  return (
+    <div className="reader">
+      <div className="reader__head">
+        <Button onPress={onClose}>‹ Back</Button>
+        <div>
+          <h2 className="pane__title">{title}</h2>
+          <p className="pane__hint">{meta}</p>
+        </div>
+      </div>
+      <div ref={ref} className={['reader__body', focused ? 'reader__body--focused' : ''].filter(Boolean).join(' ')}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function AboutPane() {
   const device = getDeviceInfo();
   const wipe = useLibrary((state) => state.wipe);
   const videos = useLibrary((state) => state.videos.length);
   const [confirm, setConfirm] = useState(false);
+  const [reading, setReading] = useState<AboutDoc | undefined>();
+  const lastRead = useRef<AboutDoc | undefined>(undefined);
+
+  const notices = APP_INFO.notices;
+  const licenses = [...new Set(notices.map((notice) => notice.license))].sort();
+
+  useBackHandler(() => setReading(undefined), reading !== undefined);
+
+  // The reader replaces the pane's content, so focus has to follow it in and
+  // come back to the button that opened it.
+  useEffect(() => {
+    const target = reading ? READER_KEY : lastRead.current && DOC_BUTTON_KEYS[lastRead.current];
+    if (reading) lastRead.current = reading;
+    if (!target) return;
+    const timer = window.setTimeout(() => setFocus(target), 60);
+    return () => window.clearTimeout(timer);
+  }, [reading]);
+
+  if (reading === 'license') {
+    return (
+      <Reader title="Deck license" meta={`${APP_INFO.license} · ${COPYRIGHT}`} onClose={() => setReading(undefined)}>
+        <pre className="reader__text">{LICENSE_TEXT}</pre>
+      </Reader>
+    );
+  }
+
+  if (reading === 'notices') {
+    return (
+      <Reader
+        title="Open-source notices"
+        meta={`${notices.length} packages · ${licenses.join(', ')}`}
+        onClose={() => setReading(undefined)}
+      >
+        <p className="reader__lead">
+          Deck includes the open-source software below. Each package is listed with its version and license,
+          followed by the notice its authors publish with it.
+        </p>
+        {notices.map((notice) => (
+          <section key={`${notice.name}@${notice.version}`} className="notice">
+            <h3 className="notice__name">
+              {notice.name} <span className="notice__version">{notice.version}</span>
+            </h3>
+            <p className="notice__meta">
+              {notice.license}
+              {notice.source && ` · ${notice.source}`}
+            </p>
+            {notice.text ? (
+              <pre className="reader__text">{notice.text}</pre>
+            ) : (
+              <p className="notice__missing">
+                This package ships no license file. Its {notice.license} terms are published
+                {notice.source ? ` at ${notice.source}` : ' by its authors'}.
+              </p>
+            )}
+          </section>
+        ))}
+      </Reader>
+    );
+  }
 
   return (
     <>
-      <div className="pane__head">
-        <h2 className="pane__title">About &amp; reset</h2>
-        <p className="pane__hint">Deck</p>
+      <div className="pane__head about__hero">
+        <img className="about__icon" src="./largeIcon.png" alt="" width={104} height={104} />
+        <div>
+          <h2 className="pane__title">Deck</h2>
+          <p className="about__tagline">Your media, on display</p>
+          <p className="pane__hint">Movies and shows from Jellyfin, DLNA or USB, on a remote-friendly poster wall.</p>
+        </div>
       </div>
+
+      <Group title="Software">
+        <div className="kv">
+          <span>Version</span>
+          <span>{APP_INFO.version}</span>
+        </div>
+        <div className="kv">
+          <span>License</span>
+          <span>{APP_INFO.license === 'MIT' ? 'MIT License' : APP_INFO.license}</span>
+        </div>
+        <div className="kv">
+          <span>Copyright</span>
+          <span>{COPYRIGHT}</span>
+        </div>
+        {APP_INFO.source && (
+          <div className="kv">
+            <span>Source code</span>
+            <span>{APP_INFO.source}</span>
+          </div>
+        )}
+      </Group>
+
+      <Group
+        title="License"
+        hint="Deck is free, open-source software. You may use, copy, modify and share it, as long as the copyright and license notice come along. It is provided as is, without warranty of any kind."
+      >
+        <Button focusKey={DOC_BUTTON_KEYS.license} onPress={() => setReading('license')}>
+          Read the license
+        </Button>
+      </Group>
+
+      <Group
+        title="Open-source components"
+        hint={`Deck is built on ${notices.length} open-source packages, all under ${licenses.join(' or ')} licenses. Their notices ship with the app.`}
+      >
+        <Button focusKey={DOC_BUTTON_KEYS.notices} onPress={() => setReading('notices')}>
+          View open-source notices
+        </Button>
+      </Group>
+
+      <Group title="Privacy">
+        <p className="about__text">
+          No account, no analytics, no tracking. Your library index and settings stay on this TV. Deck only talks to
+          the media servers you add and to TMDB for posters and details.
+        </p>
+      </Group>
+
+      <Group title="Credits">
+        <p className="about__text">
+          Movie and TV metadata and artwork are provided by TMDB. Deck uses TMDB and the TMDB APIs but is not
+          endorsed, certified, or otherwise approved by TMDB.
+        </p>
+        <p className="about__text">
+          LG and webOS are trademarks of LG Electronics Inc. Jellyfin, Emby and DLNA are trademarks of their
+          respective owners. Deck is an independent project, not affiliated with or endorsed by any of them.
+        </p>
+      </Group>
 
       <Group title="This device">
         <div className="kv">
@@ -1044,7 +1225,7 @@ export function Settings() {
           : 'Unavailable — no TMDB access',
       appearance: `${settings.posterSize} posters`,
       playback: `${settings.seekStepSec}s seek step`,
-      about: isWebOS() ? (getDeviceInfo().modelName ?? 'webOS TV') : 'Running in a browser',
+      about: `Deck ${APP_INFO.version} · ${APP_INFO.license} license`,
     };
   }, [settings, indexer.phase, indexer.lastRunAt, videos]);
 

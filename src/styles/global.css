@@ -2088,6 +2088,120 @@ body[data-titles='always'] .poster:not(.poster--focused) .poster__title {
   color: var(--text-dim);
 }
 
+/* About */
+.about__hero {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.about__icon {
+  flex: 0 0 104px;
+  border-radius: 22px;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+}
+
+.about__tagline {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+.about__text {
+  color: var(--text-dim);
+  font-size: 17px;
+  line-height: 1.5;
+  max-width: 760px;
+}
+
+.about__text + .about__text {
+  margin-top: 12px;
+}
+
+/* License reader: fills the pane, scrolls its own body. */
+.reader {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 980px;
+}
+
+.reader__head {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin-bottom: 24px;
+}
+
+.reader__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 26px 30px;
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  border: 2px solid transparent;
+  scroll-behavior: smooth;
+  transition: border-color 180ms var(--ease);
+}
+
+.reader__body--focused {
+  border-color: var(--focus);
+}
+
+.reader__body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.reader__body::-webkit-scrollbar-thumb {
+  background: var(--text-faint);
+  border-radius: 3px;
+}
+
+.reader__lead {
+  color: var(--text-dim);
+  font-size: 18px;
+  line-height: 1.5;
+  margin-bottom: 30px;
+}
+
+.reader__text {
+  font-family: inherit;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.notice + .notice {
+  margin-top: 34px;
+  padding-top: 30px;
+  border-top: 1px solid var(--line);
+}
+
+.notice__name {
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.notice__version {
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.notice__meta {
+  font-size: 16px;
+  color: var(--text-faint);
+  margin: 4px 0 14px;
+}
+
+.notice__missing {
+  font-size: 17px;
+  color: var(--text-dim);
+}
+
 /* Library counters */
 .stats {
   display: flex;

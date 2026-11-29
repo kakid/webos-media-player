@@ -44,6 +44,7 @@ hot reload while you develop.
 | USB source via Luna media indexer | ⚠️ best-effort, see below |
 | Resume, watched state, progress written back to Jellyfin | ✅ |
 | Audio/subtitle track switching | ⚠️ depends on what the TV exposes |
+| About screen: version, license, open-source notices, credits | ✅ |
 
 ---
 
@@ -240,6 +241,11 @@ A few decisions worth knowing about:
 - **No ES2020+ built-ins.** The build targets `chrome87`, matching webOS 22 — the
   oldest platform this project supports. `Array.prototype.at` needs Chromium 92, so
   it stays off-limits; everything else up to ES2021 is fair game.
+- **License notices are collected at build time.** `aboutInfo()` in
+  [vite.config.ts](vite.config.ts) walks the runtime dependencies in `node_modules`
+  and bakes their versions and license texts into the bundle, next to the app's own
+  version (from `package.json`) and [LICENSE](LICENSE). **Settings › About** shows
+  them, so adding a dependency needs no manual credit.
 
 LG maps platform versions to engines as follows, so adjust `build.target` in
 [vite.config.ts](vite.config.ts) if you need to reach older sets:

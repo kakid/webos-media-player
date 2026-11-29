@@ -1,6 +1,7 @@
 import { defineConfig, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import dgram from 'node:dgram';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 
@@ -258,11 +259,90 @@ function devCorsRelay(): Plugin {
   };
 }
 
+/* ---------- About screen: app identity and third-party notices ---------- */
+
+interface PackageJson {
+  version?: string;
+  license?: string;
+  author?: string | { name?: string };
+  homepage?: string;
+  repository?: string | { url?: string };
+  dependencies?: Record<string, string>;
+}
+
+const ROOT = new URL('./', import.meta.url);
+const LICENSE_FILE = /^licen[cs]e(\.(md|txt))?$/i;
+
+function readPackage(dir: URL): PackageJson {
+  return JSON.parse(readFileSync(new URL('package.json', dir), 'utf8')) as PackageJson;
+}
+
+/** "git+https://github.com/a/b.git" → "github.com/a/b": short enough to read off a TV. */
+function sourceOf(pkg: PackageJson): string | undefined {
+  const raw = (typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url) ?? pkg.homepage;
+  if (!raw) return undefined;
+  const shorthand = /^(?:github:)?([\w.-]+\/[\w.-]+)$/.exec(raw);
+  if (shorthand) return `github.com/${shorthand[1]}`;
+  return raw
+    .replace(/^git\+/, '')
+    .replace(/^[a-z]+:\/\/(?:[^@/]+@)?/i, '')
+    .replace(/\.git$/, '')
+    .replace(/\/$/, '');
+}
+
+/** Nested copies (version conflicts) win over the hoisted one, as in Node's resolution. */
+function packageDir(name: string, from: URL): URL {
+  for (const base of [from, ROOT]) {
+    const dir = new URL(`node_modules/${name}/`, base);
+    if (existsSync(new URL('package.json', dir))) return dir;
+  }
+  throw new Error(`about: cannot find the installed package "${name}"`);
+}
+
+/**
+ * Everything the About screen shows, read at build time so it can never drift
+ * from package.json. MIT and ISC both require the copyright and permission
+ * notice to travel with every copy, and the bundle is a copy of each runtime
+ * dependency, so their license texts ship with the app too.
+ */
+function aboutInfo() {
+  const app = readPackage(ROOT);
+  const notices = new Map<string, Record<string, unknown>>();
+
+  const visit = (name: string, from: URL) => {
+    const dir = packageDir(name, from);
+    const pkg = readPackage(dir);
+    const key = `${name}@${pkg.version}`;
+    if (notices.has(key)) return;
+    const file = readdirSync(dir).find((entry) => LICENSE_FILE.test(entry));
+    notices.set(key, {
+      name,
+      version: pkg.version ?? '',
+      license: pkg.license ?? 'Unknown',
+      source: sourceOf(pkg),
+      text: file ? readFileSync(new URL(file, dir), 'utf8').trim() : undefined,
+    });
+    for (const dependency of Object.keys(pkg.dependencies ?? {})) visit(dependency, dir);
+  };
+  for (const name of Object.keys(app.dependencies ?? {})) visit(name, ROOT);
+
+  return {
+    version: app.version ?? '0.0.0',
+    license: app.license ?? 'Unknown',
+    author: typeof app.author === 'string' ? app.author : (app.author?.name ?? ''),
+    source: sourceOf(app),
+    notices: [...notices.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))),
+  };
+}
+
 // webOS launches the app from a file:// URL, so every asset reference must be
 // relative and routing has to be hash-based.
 export default defineConfig({
   base: './',
   plugins: [react(), devCorsRelay(), devSsdp()],
+  define: {
+    __APP_INFO__: JSON.stringify(aboutInfo()),
+  },
   build: {
     // webOS 22 ships Chromium 87, which is the oldest platform we target.
     // Note: Array.prototype.at needs Chromium 92, so it stays off-limits.
