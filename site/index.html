@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Deck — a poster-wall media player for LG webOS TVs</title>
+    <meta
+      name="description"
+      content="Deck turns your Jellyfin, DLNA or USB media into a remote-friendly poster wall on LG webOS TVs. Try the live demo in your browser."
+    />
+    <meta property="og:title" content="Deck — your media, on display" />
+    <meta
+      property="og:description"
+      content="A poster-wall media player for LG webOS TVs. Jellyfin, DLNA and USB sources, TMDB metadata, remote-first navigation."
+    />
+    <meta property="og:image" content="screenshots/home.jpg" />
+    <link rel="icon" type="image/png" href="app/icon.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="#top" aria-label="Deck home">
+        <svg viewBox="3 3 26 26" width="36" height="36" aria-hidden="true">
+          <defs>
+            <linearGradient id="bl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7b5cff" /><stop offset="1" stop-color="#3b2a8f" /></linearGradient>
+            <linearGradient id="br" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5c8a" /><stop offset="1" stop-color="#8f2a55" /></linearGradient>
+            <linearGradient id="bf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6db5ff" /><stop offset="1" stop-color="#2f4bd6" /></linearGradient>
+          </defs>
+          <rect x="9.28" y="7.36" width="12.16" height="17.28" rx="1.6" fill="url(#bl)" transform="rotate(-14 15.36 27.52)" />
+          <rect x="10.56" y="7.36" width="12.16" height="17.28" rx="1.6" fill="url(#br)" transform="rotate(14 16.64 27.52)" />
+          <rect x="9.92" y="7.36" width="12.16" height="17.28" rx="1.6" fill="url(#bf)" />
+          <path d="M14.3 13.2 18.9 16 14.3 18.8z" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" />
+        </svg>
+        <span>Deck</span>
+      </a>
+      <nav class="nav__links">
+        <a href="#demo">Live demo</a>
+        <a href="#features">Features</a>
+        <a href="#sources">Sources</a>
+        <a href="#install">Install</a>
+        <a class="nav__gh" href="https://github.com/kakid/webos-media-player">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero__text">
+          <p class="eyebrow">For LG webOS TVs · webOS 22 and later</p>
+          <h1>Your media, <span class="grad">on display.</span></h1>
+          <p class="lede">
+            Deck turns the movies and shows on your Jellyfin server, DLNA share or USB drive into a poster wall
+            you drive with the TV remote: grouped titles, rich details, seasons and episodes, and a player that
+            remembers where you stopped.
+          </p>
+          <div class="cta">
+            <a class="btn btn--primary" href="#demo">▶ Try the live demo</a>
+            <a class="btn" href="https://github.com/kakid/webos-media-player">View the source</a>
+          </div>
+          <ul class="badges">
+            <li>React 19</li>
+            <li>TypeScript</li>
+            <li>Vite</li>
+            <li>Spatial navigation</li>
+            <li>MIT licensed</li>
+          </ul>
+        </div>
+        <figure class="hero__shot">
+          <img src="screenshots/home.jpg" alt="Deck home screen: a Continue watching shelf above rows of posters" width="1920" height="1080" />
+        </figure>
+      </section>
+
+      <section id="demo" class="section">
+        <header class="section__head">
+          <h2>Try it right here</h2>
+          <p>
+            This is the real app, built for the browser and loaded with the Blender open movies. Click the screen,
+            then drive it like a TV remote. Your progress stays in this browser.
+          </p>
+        </header>
+
+        <div class="tv">
+          <div class="tv__screen" id="screen">
+            <iframe id="app" title="Deck live demo" allow="autoplay; fullscreen" tabindex="0"></iframe>
+            <button class="tv__start" id="start" type="button" aria-label="Start the live demo">
+              <img src="screenshots/home.jpg" alt="" />
+              <span class="tv__play">▶ Start the demo</span>
+            </button>
+          </div>
+          <div class="tv__stand" aria-hidden="true"></div>
+        </div>
+
+        <div class="demo-bar">
+          <div class="keys">
+            <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move</span>
+            <span><kbd>Enter</kbd> OK</span>
+            <span><kbd>Esc</kbd> / <kbd>Backspace</kbd> back</span>
+            <span><kbd>Space</kbd> play / pause</span>
+            <span>🖱 the mouse works like a Magic Remote</span>
+          </div>
+          <div class="demo-actions">
+            <a class="btn btn--small" href="app/" target="_blank" rel="noopener">Open full screen ↗</a>
+            <button class="btn btn--small" id="reset" type="button">Reset demo</button>
+          </div>
+        </div>
+        <p class="note">
+          The demo streams 480p WebM transcodes from Wikimedia Commons. Chrome, Edge and Firefox play them; older
+          Safari versions may not. Adding your own Jellyfin or DLNA server works too, if that server allows
+          cross-origin requests.
+        </p>
+      </section>
+
+      <section id="features" class="section">
+        <header class="section__head">
+          <h2>Built for the couch</h2>
+          <p>Everything is reachable with five keys, and nothing assumes a mouse.</p>
+        </header>
+        <div class="grid">
+          <article class="card">
+            <h3>🎞 Poster wall</h3>
+            <p>Shelves and grids with a focus-and-scale animation. Large libraries stay smooth: the grid mounts cards in pages of 80.</p>
+          </article>
+          <article class="card">
+            <h3>🗂 Movies and series, grouped</h3>
+            <p>Files become titles. Seasons, episode stills, “play next unwatched”, collections, and several versions of one film.</p>
+          </article>
+          <article class="card">
+            <h3>🔎 Sort, filter, search</h3>
+            <p>Group by genre or decade, sort by title, release, rating or date added, filter by resolution or unwatched, search everything.</p>
+          </article>
+          <article class="card">
+            <h3>🏷 Smart metadata</h3>
+            <p>A Nova-style filename parser (titles, years, S01E02, 1x02, tech flags) feeds batched, cached TMDB lookups. Jellyfin brings its own.</p>
+          </article>
+          <article class="card">
+            <h3>⏯ A player that remembers</h3>
+            <p>Resume points, watched marks, accumulated seeking, audio and subtitle tracks, and progress written back to Jellyfin.</p>
+          </article>
+          <article class="card">
+            <h3>📺 Remote first</h3>
+            <p>5-way spatial navigation, Magic Remote pointer support, a proper Back-key stack, and text fields that don't summon the keyboard by accident.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section gallery" aria-label="Screenshots">
+        <figure>
+          <img src="screenshots/movies.jpg" alt="Movies grid with sort, group and filter controls" loading="lazy" width="1920" height="1080" />
+          <figcaption>Library grid with sorting, grouping and filters</figcaption>
+        </figure>
+        <figure>
+          <img src="screenshots/movie.jpg" alt="Movie details for Sintel with resume, cast and file information" loading="lazy" width="1920" height="1080" />
+          <figcaption>Movie details: resume, cast, file and quality</figcaption>
+        </figure>
+        <figure>
+          <img src="screenshots/series.jpg" alt="Series details for Caminandes with an episode list" loading="lazy" width="1920" height="1080" />
+          <figcaption>Series: seasons, episode stills, watched state</figcaption>
+        </figure>
+        <figure>
+          <img src="screenshots/player.jpg" alt="The player showing Sintel with its on-screen controls" loading="lazy" width="1920" height="1080" />
+          <figcaption>The player and its on-screen display</figcaption>
+        </figure>
+      </section>
+
+      <section id="sources" class="section">
+        <header class="section__head">
+          <h2>Bring your own library</h2>
+          <p>
+            A webOS web app can't speak SMB or NFS, so Deck reads media over HTTP. Sources are pluggable: each one is a
+            small adapter with <code>test()</code>, <code>scan()</code> and <code>resolvePlaybackUrl()</code>.
+          </p>
+        </header>
+        <div class="grid grid--3">
+          <article class="card">
+            <h3>Jellyfin / Emby <span class="tag tag--good">best</span></h3>
+            <p>Plain REST with permissive CORS. Metadata and artwork come from the server, it can transcode what the TV can't decode, and watch progress syncs back.</p>
+          </article>
+          <article class="card">
+            <h3>DLNA / UPnP <span class="tag">works</span></h3>
+            <p>Browse a ContentDirectory and pick folders to index, with direct playback. Some servers send no CORS headers, and Deck tells you when that is the problem.</p>
+          </article>
+          <article class="card">
+            <h3>USB <span class="tag tag--warn">best effort</span></h3>
+            <p>Uses the TV's media indexer when the firmware allows it. Retail sets often refuse, so sharing the drive over DLNA or Jellyfin is the reliable route.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="install" class="section">
+        <header class="section__head">
+          <h2>Put it on your TV</h2>
+          <p>Deck installs as a developer-mode app. You need Node.js 20.19+ and a free LG developer account.</p>
+        </header>
+        <ol class="steps">
+          <li>
+            <h3>Enable Developer Mode</h3>
+            <p>Install <strong>Developer Mode</strong> from the LG Content Store, sign in, turn on <em>Dev Mode Status</em> and the <em>Key Server</em>.</p>
+          </li>
+          <li>
+            <h3>Pair your PC</h3>
+            <pre><code>npm install -g @webos-tools/cli
+ares-setup-device          # add "tv": IP, port 9922, user prisoner
+ares-novacom --device tv --getkey</code></pre>
+          </li>
+          <li>
+            <h3>Build and install</h3>
+            <pre><code>git clone https://github.com/kakid/webos-media-player
+cd webos-media-player &amp;&amp; npm install
+npm run webos:deploy       # build, package, install, launch</code></pre>
+          </li>
+        </ol>
+        <p class="note">
+          Full instructions, the remote control map and the architecture notes are in the
+          <a href="https://github.com/kakid/webos-media-player#readme">README</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div>
+        <strong>Deck</strong> · MIT © 2026 Rachid ALLIA ·
+        <a href="https://github.com/kakid/webos-media-player">github.com/kakid/webos-media-player</a>
+      </div>
+      <details>
+        <summary>Demo film credits</summary>
+        <p>
+          The demo library is the Blender open movie catalogue by the Blender Foundation / Blender Studio, streamed from
+          Wikimedia Commons. Posters are drawn by the demo itself; backdrops and episode stills are frames from the films.
+        </p>
+        <ul class="credits">
+          <li><a href="https://commons.wikimedia.org/wiki/File:Elephants_Dream_(2006).webm">Elephants Dream</a> (2006) — Orange Open Movie Team, CC BY 2.5</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm">Big Buck Bunny</a> (2008) — Blender Foundation, CC BY 3.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Sintel_movie_4K.webm">Sintel</a> (2010) — Durian Open Movie project, CC BY 3.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Tears_of_Steel_in_4k_-_Official_Blender_Foundation_release.webm">Tears of Steel</a> (2012) — Blender Foundation, CC BY 3.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Caminandes-_Llama_Drama_-_Short_Movie.ogv">Caminandes: Llama Drama</a> (2013) — Pablo Vazquez, Beorn Leonard, Francesco Siddi, CC BY 3.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Caminandes_-_Gran_Dillama_-_Blender_Foundation%27s_new_Open_Movie.webm">Caminandes: Gran Dillama</a> (2013) — Blender Institute, CC BY-SA 3.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Monkaa.webm">Monkaa</a> (2014) — Blender Cloud, CC BY-SA 3.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Cosmos_Laundromat_-_First_Cycle_-_Official_Blender_Foundation_release.webm">Cosmos Laundromat: First Cycle</a> (2015) — Blender Foundation, CC BY-SA 3.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Glass_Half_-_Blender_Open_Movie-full_movie.webm">Glass Half</a> (2015) — Blender Foundation, CC BY 4.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm">Caminandes: Llamigos</a> (2016) — Blender Foundation, CC BY 3.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:The_Daily_Dweebs_-_Blender_Open_Movie-full_movie.webm">The Daily Dweebs</a> (2017) — Blender Foundation, CC BY 4.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:HERO_-_Blender_Open_Movie-full_movie.webm">Hero</a> (2018) — Blender Foundation, CC BY 4.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Spring_-_Blender_Open_Movie.webm">Spring</a> (2019) — Blender Foundation, CC BY 4.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Coffee_Run_-_Blender_Open_Movie-full_movie.webm">Coffee Run</a> (2020) — Blender Foundation, CC BY 4.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Sprite_Fright_-_Blender_Open_Movie-full_movie.webm">Sprite Fright</a> (2021) — Blender Studio, CC BY 4.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Charge_-_Blender_Open_Movie-full_movie.webm">Charge</a> (2022) — Blender Studio, CC BY 4.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:WING_IT!_-_Blender_Open_Movie-full_movie.webm">Wing It!</a> (2023) — Blender Studio, CC BY 4.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Sintel_trailer-1080p.ogv">Sintel trailer</a> and <a href="https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_Trailer_400p.ogv">Big Buck Bunny trailer</a> — CC BY 3.0</li>
+        </ul>
+        <p>Deck is not affiliated with LG Electronics, the Blender Foundation, Jellyfin or TMDB.</p>
+      </details>
+    </footer>
+
+    <script src="demo.js"></script>
+  </body>
+</html>

@@ -10,6 +10,14 @@
 </p>
 
 <p align="center">
+  <a href="https://kakid.github.io/webos-media-player/"><strong>▶ Live demo</strong></a>
+</p>
+
+<p align="center">
+  <img src="site/screenshots/home.jpg" width="820" alt="Deck home screen: a Continue watching shelf above rows of posters" />
+</p>
+
+<p align="center">
   <img alt="webOS TV 22+" src="https://img.shields.io/badge/webOS%20TV-22%2B-A50034" />
   <img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" />
@@ -119,6 +127,27 @@ VITE_TMDB_API_KEY=your_key_here
 
 It is compiled into the bundle, so treat it as public: use a key you are willing to
 rotate, and never commit `.env`.
+
+### Demo site (GitHub Pages)
+
+The [live demo](https://kakid.github.io/webos-media-player/) is the real app plus a
+landing page, published by [.github/workflows/pages.yml](.github/workflows/pages.yml)
+on every push to `main`.
+
+```bash
+npm run build:demo   # the app in demo mode → dist-demo/
+npm run build:site   # build:demo + landing page from site/ → _site/
+```
+
+Demo mode (`vite --mode demo`, settings in [.env.demo](.env.demo)) seeds the library
+on first launch with the Blender open movies, streamed from Wikimedia Commons
+(CC BY / CC BY-SA, credited on the landing page and on each details screen). It never
+bakes in a TMDB key, even if your `.env` has one. The catalogue lives in
+`src/demo/` and is left out of the regular build entirely; bump `SEED_VERSION` in
+`src/demo/seed.ts` when you change it so returning visitors get the new one.
+
+To enable publishing once: **Settings › Pages › Build and deployment › Source:
+GitHub Actions**. GitHub Pages on a private repository needs a paid plan.
 
 ---
 

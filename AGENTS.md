@@ -19,6 +19,8 @@ Keep it that way and never add scripts that rely on `npx` or bare binaries.
 | Single test file | `node node_modules/vitest/vitest.mjs run src/sources/jellyfin.test.ts` |
 | Type-check (app + node configs) | `npm run typecheck` |
 | Production build (type-checks first) | `npm run build` |
+| Demo build for GitHub Pages (`dist-demo/`) | `npm run build:demo` |
+| Full Pages site: landing page + demo (`_site/`) | `npm run build:site` |
 | Launcher icons | `npm run icons` |
 | Package / install / launch on TV | `npm run webos:deploy` (needs `ares-*` CLI and a paired TV) |
 
@@ -46,9 +48,15 @@ src/
                pure grouping/view selectors, settings
   components/  Poster, Shelf, TabRail, FilterBar, virtualisation, focus memory
   screens/     Home, Library, Details, Player, Search, Settings
+  demo/        GitHub Pages demo only: sample catalogue, poster art, seeding
 public/        appinfo.json + icons, copied to the package root
-scripts/       icon generator, ares-* wrapper (device from WEBOS_DEVICE)
+scripts/       icon generator, ares-* wrapper (device from WEBOS_DEVICE),
+               Pages site assembly
+site/          GitHub Pages landing page and its screenshots
 ```
+
+`src/demo/` is imported only behind `import.meta.env.VITE_DEMO`, so the TV build
+drops it. Never import it from anywhere else.
 
 ## Hard platform constraints
 
@@ -139,7 +147,7 @@ that works in desktop Chrome and fails on the TV.
 
 ## Boundaries
 
-- Don't edit generated or build output: `dist/`, `out/`, `*.ipk`, `node_modules/`.
+- Don't edit generated or build output: `dist/`, `dist-demo/`, `_site/`, `out/`, `*.ipk`, `node_modules/`.
 - Don't use `--dangerously-*` or auto-approve modes, and don't run anything that
   talks to the TV (`ares-*`) unless asked.
 - Keep diffs focused. Update `README.md` when behaviour, commands or supported

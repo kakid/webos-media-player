@@ -134,7 +134,7 @@ function MovieDetailsView({ movie }: { movie: MovieRecord }) {
     <FocusContext.Provider value={focusKey}>
       <div className="details">
         {movie.backdropUrl && (
-          <div className="details__backdrop" style={{ backgroundImage: `url(${movie.backdropUrl})` }} />
+          <div className="details__backdrop" style={{ backgroundImage: `url("${encodeURI(movie.backdropUrl)}")` }} />
         )}
         <div className="details__scrim" />
 
@@ -349,7 +349,7 @@ function SeriesDetailsView({ show }: { show: SeriesRecord }) {
     <FocusContext.Provider value={focusKey}>
       <div className="details">
         {show.backdropUrl && (
-          <div className="details__backdrop" style={{ backgroundImage: `url(${show.backdropUrl})` }} />
+          <div className="details__backdrop" style={{ backgroundImage: `url("${encodeURI(show.backdropUrl)}")` }} />
         )}
         <div className="details__scrim" />
 

@@ -13,6 +13,8 @@
   "scripts": {
     "dev": "node node_modules/vite/bin/vite.js",
     "build": "npm run typecheck && node node_modules/vite/bin/vite.js build",
+    "build:demo": "npm run typecheck && node node_modules/vite/bin/vite.js build --mode demo --outDir dist-demo",
+    "build:site": "npm run build:demo && node scripts/build-site.mjs",
     "preview": "node node_modules/vite/bin/vite.js preview",
     "test": "node node_modules/vitest/vitest.mjs run",
     "typecheck": "node node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit && node node_modules/typescript/lib/tsc.js -p tsconfig.node.json --noEmit",
