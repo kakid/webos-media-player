@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 
-const APP_ID = 'com.vitrine.player';
+const APP_ID = 'com.deck.player';
 const IPK = join('out', `${APP_ID}_${pkg.version}_all.ipk`);
 
 const args = process.argv.slice(2);

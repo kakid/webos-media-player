@@ -242,6 +242,7 @@ export function videoCard(data: LibraryData, video: VideoRecord): LibraryCard {
       subtitle: `${show?.title ?? ''} · S${pad(video.seasonNumber)}E${pad(video.episodeNumber)}`.trim(),
       posterUrl: video.episodeStillUrl ?? show?.posterUrl,
       backdropUrl: show?.backdropUrl,
+      thumbUrl: video.episodeStillUrl ?? show?.backdropUrl,
       progressPct: pct(progress),
       badge: video.tech.resolution,
     };
@@ -255,6 +256,7 @@ export function videoCard(data: LibraryData, video: VideoRecord): LibraryCard {
     subtitle: movie?.year ? String(movie.year) : video.fileName,
     posterUrl: movie?.posterUrl,
     backdropUrl: movie?.backdropUrl,
+    thumbUrl: movie?.backdropUrl,
     year: movie?.year ?? video.guessedYear,
     rating: movie?.rating,
     progressPct: pct(progress),

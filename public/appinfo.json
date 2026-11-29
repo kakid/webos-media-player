@@ -1,6 +1,6 @@
 {
-  "id": "com.vitrine.player",
-  "title": "Vitrine",
+  "id": "com.deck.player",
+  "title": "Deck",
   "main": "index.html",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",

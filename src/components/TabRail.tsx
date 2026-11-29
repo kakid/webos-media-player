@@ -13,6 +13,7 @@ import { useFocusable } from '../platform/focus';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { scrollIntoView } from './ui';
+import { focusScreen, requestScreenFocus } from './focusMemory';
 import { isPointerActive } from '../platform/pointer';
 import { useIndexer } from '../library/indexer';
 
@@ -30,12 +31,28 @@ function Glyph({ d }: { d: string }) {
   );
 }
 
-/** App mark: a display case (vitrine) framing a play glyph. Mirrors the launcher icon. */
+/** App mark: a fanned stack of poster cards, the front one carrying a play glyph. Mirrors the launcher icon. */
 function BrandMark() {
   return (
-    <svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true">
-      <rect x="1.6" y="1.6" width="28.8" height="28.8" rx="6.1" fill="none" stroke="currentColor" strokeWidth={2.4} />
-      <path d="M11.1 9.4 22.8 16 11.1 22.6z" fill="currentColor" stroke="currentColor" strokeWidth={1.4} strokeLinejoin="round" />
+    <svg viewBox="3 3 26 26" width="44" height="44" aria-hidden="true">
+      <defs>
+        <linearGradient id="brand-back-l" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#7b5cff" />
+          <stop offset="1" stopColor="#3b2a8f" />
+        </linearGradient>
+        <linearGradient id="brand-back-r" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ff5c8a" />
+          <stop offset="1" stopColor="#8f2a55" />
+        </linearGradient>
+        <linearGradient id="brand-front" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#6db5ff" />
+          <stop offset="1" stopColor="#2f4bd6" />
+        </linearGradient>
+      </defs>
+      <rect x="9.28" y="7.36" width="12.16" height="17.28" rx="1.6" fill="url(#brand-back-l)" transform="rotate(-14 15.36 27.52)" />
+      <rect x="10.56" y="7.36" width="12.16" height="17.28" rx="1.6" fill="url(#brand-back-r)" transform="rotate(14 16.64 27.52)" />
+      <rect x="9.92" y="7.36" width="12.16" height="17.28" rx="1.6" fill="url(#brand-front)" />
+      <path d="M14.3 13.2 18.9 16 14.3 18.8z" fill="#fff" stroke="#fff" strokeWidth={1.2} strokeLinejoin="round" />
     </svg>
   );
 }
@@ -58,20 +75,29 @@ const ENTRIES: TabEntry[] = [
 /** Lets App tell "focus is parked on a tab" from "focus is in a screen". */
 export const tabFocusKey = (path: string) => `TAB:${path}`;
 
+/**
+ * The tab the user last browsed from. A details page belongs to the section it
+ * was opened from, so the rail keeps that tab lit there. Module scope, because
+ * the rail unmounts while the player is up.
+ */
+let originTab = '/';
+
 function Tab({
   entry,
   active,
   onFocused,
   onSelect,
+  onEnter,
 }: {
   entry: TabEntry;
   active: boolean;
   onFocused: () => void;
   onSelect: () => void;
+  onEnter: () => void;
 }) {
   const { ref, focused } = useFocusable({
     focusKey: tabFocusKey(entry.path),
-    onEnterPress: () => setFocus('SCREEN'),
+    onEnterPress: onEnter,
     onFocus: ({ node }) => {
       scrollIntoView(node as HTMLElement);
       // Selection follows focus for the arrows only: sweeping the pointer
@@ -80,7 +106,7 @@ function Tab({
     },
     onArrowPress: (direction) => {
       if (direction !== 'right') return true;
-      setFocus('SCREEN');
+      focusScreen();
       return false;
     },
   });
@@ -102,8 +128,9 @@ export function TabRail() {
   const { pathname } = useLocation();
   const phase = useIndexer((state) => state.phase);
 
-  const isActive = (path: string) => pathname === path || (path !== '/' && pathname.startsWith(path));
-  const current = ENTRIES.find((entry) => isActive(entry.path)) ?? ENTRIES[0];
+  const tabHere = ENTRIES.find((entry) => entry.path === pathname);
+  if (tabHere) originTab = tabHere.path;
+  const current = tabHere ?? ENTRIES.find((entry) => entry.path === originTab) ?? ENTRIES[0];
 
   const { ref, focusKey, hasFocusedChild } = useFocusable({ focusKey: 'NAV', trackChildren: true });
 
@@ -114,19 +141,31 @@ export function TabRail() {
     if (!hasFocusedChild) entered.current = false;
   }, [hasFocusedChild]);
 
-  const onTabFocused = (path: string, viaPointer = false) => {
+  const onTabFocused = (path: string) => {
     if (!entered.current) {
       entered.current = true;
-      // Enact opens the rail on the tab you are already viewing — but a click
-      // is an explicit choice, so it is never redirected.
-      if (path !== current.path && !viaPointer) {
+      // Enact opens the rail on the tab you are already viewing.
+      if (path !== current.path) {
         setFocus(tabFocusKey(current.path));
         return;
       }
     }
     // Selection follows focus, but tab hops must not stack history entries
-    // that the Back key would then replay.
+    // that the Back key would then replay. Arriving on the lit tab from a
+    // details page stays put: opening the rail is not a request to leave.
     if (path !== current.path) navigate(path, { replace: true });
+  };
+
+  // A click or OK is an explicit choice: it also leaves a details page for the
+  // tab it belongs to.
+  const onTabSelected = (path: string, enterScreen: boolean) => {
+    entered.current = true;
+    if (path === pathname) {
+      if (enterScreen) focusScreen();
+      return;
+    }
+    if (enterScreen) requestScreenFocus();
+    navigate(path, { replace: true });
   };
 
   return (
@@ -140,7 +179,7 @@ export function TabRail() {
             <BrandMark />
           </span>
           <span className="tabrail__wordmark">
-            <span className="tabrail__name">Vitrine</span>
+            <span className="tabrail__name">Deck</span>
             <span className="tabrail__tagline">Your media, on display</span>
           </span>
         </div>
@@ -151,7 +190,8 @@ export function TabRail() {
             entry={entry}
             active={entry.path === current.path}
             onFocused={() => onTabFocused(entry.path)}
-            onSelect={() => onTabFocused(entry.path, true)}
+            onSelect={() => onTabSelected(entry.path, false)}
+            onEnter={() => onTabSelected(entry.path, true)}
           />
         ))}
 

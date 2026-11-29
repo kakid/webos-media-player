@@ -49,6 +49,8 @@ interface VirtualOptions<T> {
   seed: number;
   /** Units to keep mounted beyond each edge of the scrollport. */
   overscan: number;
+  /** Card to keep mounted from the start, as when focus is about to be restored onto it. */
+  initialIndex?: number;
   measure: (track: HTMLElement, port: HTMLElement) => VirtualMetrics | null;
 }
 
@@ -126,7 +128,7 @@ function planRange(
  */
 export function useVirtualWindow<T>(
   trackRef: RefObject<HTMLElement | null>,
-  { axis, items, seed, overscan, measure }: VirtualOptions<T>,
+  { axis, items, seed, overscan, initialIndex = 0, measure }: VirtualOptions<T>,
 ): [VirtualRange, (index: number) => void] {
   const count = items.length;
 
@@ -137,7 +139,7 @@ export function useVirtualWindow<T>(
 
   // Tagged with the list it belongs to: a new filter or sort order rewinds the
   // window to the top instead of holding it at the old card's row.
-  const focusedRef = useRef<{ items: readonly T[]; index: number }>({ items, index: 0 });
+  const focusedRef = useRef<{ items: readonly T[]; index: number }>({ items, index: initialIndex });
 
   const seeded = useMemo<VirtualRange>(
     () => ({ start: 0, end: Math.min(seed, count), lead: 0, tail: 0 }),

@@ -73,7 +73,8 @@ export function Home() {
           <h1 className="screen__title">{hero?.title ?? greeting()}</h1>
           <p className="screen__subtitle">
             {hero
-              ? [hero.year, hero.subtitle].filter(Boolean).join(' · ')
+              ? // A movie's subtitle is its year, which would otherwise read twice.
+                [...new Set([hero.year ? String(hero.year) : undefined, hero.subtitle])].filter(Boolean).join(' · ')
               : `${data.videos.length} files · ${shelves.movieCount} movies · ${shelves.seriesCount} shows`}
           </p>
 

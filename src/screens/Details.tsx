@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Chip, scrollIntoView } from '../components/ui';
 import { FixMatch } from '../components/FixMatch';
+import { rememberFocus } from '../components/focusMemory';
 import { useLibrary, useLibraryData } from '../library/store';
 import { useSettings } from '../library/settings';
 import { matchDoubt } from '../library/match';
@@ -40,7 +41,6 @@ function Facts({ items }: { items: Array<string | undefined> }) {
     <div className="details__facts">
       {visible.map((item, index) => (
         <span key={item + index} className="details__fact">
-          {index > 0 && <span style={{ opacity: 0.4, marginRight: 10 }}>•</span>}
           {item}
         </span>
       ))}
@@ -252,9 +252,14 @@ function EpisodeRow({
   showFileName: boolean;
   onPress: () => void;
 }) {
+  const focusKey = `EP:${video.id}`;
   const { ref, focused } = useFocusable({
+    focusKey,
     onEnterPress: onPress,
-    onFocus: ({ node }) => scrollIntoView(node as HTMLElement),
+    onFocus: ({ node }) => {
+      scrollIntoView(node as HTMLElement);
+      rememberFocus(focusKey);
+    },
   });
 
   return (
@@ -292,6 +297,12 @@ function EpisodeRow({
   );
 }
 
+/**
+ * The season each show was left on, so coming back from an episode of season 3
+ * shows season 3 again — with that episode still there to take focus.
+ */
+const seasonShown = new Map<string, number>();
+
 export function SeriesDetails() {
   const { id = '' } = useParams();
   const seriesId = decodeURIComponent(id);
@@ -308,8 +319,12 @@ function SeriesDetailsView({ show }: { show: SeriesRecord }) {
   const showFileNames = useSettings((state) => state.showFileNames);
 
   const seasons = useMemo(() => seasonNumbersOf(data, seriesId), [data, seriesId]);
-  const [season, setSeason] = useState<number | undefined>();
-  const activeSeason = season ?? seasons[0];
+  const [season, pickSeason] = useState<number | undefined>(() => seasonShown.get(seriesId));
+  const setSeason = (number: number) => {
+    seasonShown.set(seriesId, number);
+    pickSeason(number);
+  };
+  const activeSeason = season !== undefined && seasons.includes(season) ? season : seasons[0];
   const episodes = useMemo(() => episodesOf(data, seriesId, activeSeason), [data, seriesId, activeSeason]);
   const next = useMemo(() => nextEpisode(data, seriesId), [data, seriesId]);
   const seriesFileCount = useMemo(

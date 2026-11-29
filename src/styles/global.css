@@ -135,6 +135,10 @@ select {
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.55) 100%);
   transition: width 280ms var(--ease), background 280ms var(--ease);
   z-index: -1;
+  /* The open panel is backdrop only: the pointer passes through it, so moving
+     off the tabs onto the content beneath hovers a poster and closes the rail
+     instead of being trapped on a panel that hides the first column. */
+  pointer-events: none;
 }
 
 .tabrail--open::before {
@@ -188,17 +192,20 @@ select {
   height: 46px;
   flex: 0 0 46px;
   border-radius: 14px;
-  background: linear-gradient(150deg, #4aa3ff 0%, #0a84ff 46%, #5e5ce6 100%);
+  background: radial-gradient(circle at 50% 62%, rgba(58, 91, 255, 0.35), transparent 60%),
+    linear-gradient(170deg, #1b2133 0%, #090b12 100%);
   display: grid;
   place-items: center;
   color: #fff;
-  box-shadow: 0 8px 20px rgba(10, 132, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: 0 8px 20px rgba(58, 91, 255, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
   transition: box-shadow 280ms var(--ease), transform 280ms var(--ease);
 }
 
 .tabrail--open .tabrail__logo {
   transform: scale(1.04);
-  box-shadow: 0 12px 28px rgba(10, 132, 255, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: 0 12px 28px rgba(58, 91, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 /* Like .tab__label, the wordmark lives outside the collapsed rail so it never
@@ -429,9 +436,11 @@ select {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
 }
 
+/* 16:9 of the card's own width — not of the poster width, which made the
+   frame a 2.8:1 letterbox strip. */
 .poster--wide::before,
 .poster--wide .poster__frame {
-  height: calc(var(--poster-w) * 0.5625);
+  height: calc(var(--poster-w) * 1.55 * 0.5625);
 }
 
 .poster--wide {
@@ -560,8 +569,8 @@ select {
 }
 
 .shelf--wide {
-  contain-intrinsic-size: 1px calc(var(--poster-w) * 0.5625 + 165px);
-  contain-intrinsic-size: auto 1px auto calc(var(--poster-w) * 0.5625 + 165px);
+  contain-intrinsic-size: 1px calc(var(--poster-w) * 1.55 * 0.5625 + 165px);
+  contain-intrinsic-size: auto 1px auto calc(var(--poster-w) * 1.55 * 0.5625 + 165px);
 }
 
 .shelf__head {
@@ -593,6 +602,9 @@ select {
   overflow-x: auto;
   overflow-y: hidden;
   padding: 30px var(--gutter) 34px 36px;
+  /* The pointer scrolls a hovered card in only as far as `nearest`, which parks
+     its unscaled box on the clipping edge and cuts off the lift and the ring. */
+  scroll-padding-inline: 36px;
   scroll-behavior: smooth;
   will-change: scroll-position;
 }
@@ -949,11 +961,19 @@ select {
   margin-bottom: 14px;
 }
 
+/* Every fact carries its separator in front of it, in a slot of --fact-sep.
+   The row is pulled left by one slot and clipped there, so the separator of
+   whichever fact starts a line — the first, or one that wrapped — is cut off
+   instead of dangling at the start of the line. */
 .details__facts {
+  --fact-sep: 34px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
+  row-gap: 10px;
+  margin-left: calc(-1 * var(--fact-sep));
+  -webkit-clip-path: inset(0 0 0 var(--fact-sep));
+  clip-path: inset(0 0 0 var(--fact-sep));
   color: var(--text-dim);
   font-size: 18px;
   margin-bottom: 18px;
@@ -962,7 +982,13 @@ select {
 .details__fact {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+}
+
+.details__fact::before {
+  content: '•';
+  flex: 0 0 var(--fact-sep);
+  text-align: center;
+  opacity: 0.4;
 }
 
 .details__fact--boxed {

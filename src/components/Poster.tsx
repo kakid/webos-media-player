@@ -1,6 +1,6 @@
 import { useFocusable } from '../platform/focus';
 import { memo, useState } from 'react';
-import { cardPosterUrl } from '../metadata/tmdb';
+import { cardBackdropUrl, cardPosterUrl } from '../metadata/tmdb';
 import type { LibraryCard } from '../types';
 import { scrollIntoView } from './ui';
 
@@ -25,12 +25,17 @@ export const Poster = memo(function Poster({ card, onPress, onFocus, wide, focus
     focusKey,
     onEnterPress: () => onPress(card),
     onFocus: ({ node }) => {
-      scrollIntoView(node as HTMLElement);
+      const element = node as HTMLElement;
+      // A shelf's title sits above its cards and has to come into view with them.
+      scrollIntoView(element, 'nearest', element.closest<HTMLElement>('.shelf'));
       onFocus?.(card);
     },
   });
 
-  const showImage = card.posterUrl && !broken;
+  // Wide cards want landscape art; a portrait poster cropped to 16:9 keeps
+  // only a strip across its middle.
+  const src = wide ? cardBackdropUrl(card.thumbUrl) ?? card.posterUrl : cardPosterUrl(card.posterUrl);
+  const showImage = src && !broken;
 
   return (
     <div
@@ -42,8 +47,7 @@ export const Poster = memo(function Poster({ card, onPress, onFocus, wide, focus
         {showImage ? (
           <img
             className="poster__img"
-            // Wide cards stretch past w342, so they keep the stored size.
-            src={wide ? card.posterUrl : cardPosterUrl(card.posterUrl)}
+            src={src}
             alt=""
             loading="lazy"
             decoding="async"

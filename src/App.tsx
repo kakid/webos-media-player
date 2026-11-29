@@ -1,13 +1,12 @@
 import {
-  doesFocusableExist,
   getCurrentFocusKey,
   GetBoundingClientRectAdapter,
   init,
-  setFocus,
 } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect } from 'react';
 import { HashRouter, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { TabRail } from './components/TabRail';
+import { focusScreen, revealRemembered, takeScreenFocusRequest } from './components/focusMemory';
 import { Home } from './screens/Home';
 import { Library } from './screens/Library';
 import { MovieDetails, SeriesDetails } from './screens/Details';
@@ -66,14 +65,19 @@ function Shell() {
     [navigate, pathname, locationKey],
   );
 
-  // Land focus on the freshly mounted screen, falling back to the nav rail.
-  // Tabs select on focus, so a route change driven from the rail must leave
-  // focus where it is instead of yanking it into the panel.
+  // Land focus on the freshly mounted screen — on the card the user left there
+  // if there is one — falling back to the nav rail. Tabs select on focus, so a
+  // route change driven from the rail leaves focus where it is and only brings
+  // the remembered card back into view, unless the tab was explicitly entered.
   useEffect(() => {
     if (inPlayer) return;
     const timer = window.setTimeout(() => {
-      if (getCurrentFocusKey()?.startsWith('TAB:')) return;
-      setFocus(doesFocusableExist('SCREEN') ? 'SCREEN' : 'NAV');
+      const entering = takeScreenFocusRequest();
+      if (!entering && getCurrentFocusKey()?.startsWith('TAB:')) {
+        revealRemembered();
+        return;
+      }
+      focusScreen();
     }, 80);
     return () => window.clearTimeout(timer);
   }, [pathname, inPlayer]);

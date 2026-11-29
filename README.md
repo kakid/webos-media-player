@@ -1,4 +1,4 @@
-# Vitrine
+# Deck
 
 A poster-wall media browser for LG webOS TVs, in the spirit of Nova Video Player:
 movie/series grouping, TMDB metadata, season/episode navigation and a
@@ -145,7 +145,7 @@ ares-device --system-info --device tv # should print modelName / sdkVersion
 npm run webos:deploy
 ```
 
-That runs the build, packages `dist/` into `out/com.vitrine.player_0.1.0_all.ipk`,
+That runs the build, packages `dist/` into `out/com.deck.player_0.1.0_all.ipk`,
 installs it and launches it. Individual steps are also available:
 
 ```bash

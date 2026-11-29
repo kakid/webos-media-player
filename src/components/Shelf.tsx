@@ -4,6 +4,7 @@ import { memo, useCallback, useMemo } from 'react';
 import type { LibraryCard } from '../types';
 import { Poster } from './Poster';
 import { px, useVirtualWindow } from './virtual';
+import { recallIndex, rememberFocus } from './focusMemory';
 
 /** Rows kept mounted above and below the visible part of the grid. */
 const GRID_OVERSCAN = 2;
@@ -17,6 +18,13 @@ const SEED = 24;
  * TMDB id, and the search screen puts both in the same list.
  */
 const cardKey = (card: LibraryCard): string => `${card.type}:${card.id}`;
+
+/**
+ * Lists keep the same focus key across mounts, so a card's key does too and
+ * the screen can put focus back on it after Back.
+ */
+export const shelfFocusKey = (title: string): string => `SHELF:${title}`;
+export const GRID_FOCUS_KEY = 'GRID';
 
 interface ShelfProps {
   title: string;
@@ -39,6 +47,7 @@ export const Shelf = memo(function Shelf(props: ShelfProps) {
 
 function ShelfTrack({ title, cards, onSelect, onCardFocus, wide }: ShelfProps) {
   const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
+    focusKey: shelfFocusKey(title),
     trackChildren: true,
     saveLastFocusedChild: true,
   });
@@ -48,6 +57,7 @@ function ShelfTrack({ title, cards, onSelect, onCardFocus, wide }: ShelfProps) {
     items: cards,
     seed: SEED,
     overscan: SHELF_OVERSCAN,
+    initialIndex: recallIndex(focusKey),
     // The track is its own scrollport, so its scroll offset is the read we need.
     measure: (track, port) => {
       const card = track.querySelector<HTMLElement>('.poster');
@@ -63,7 +73,7 @@ function ShelfTrack({ title, cards, onSelect, onCardFocus, wide }: ShelfProps) {
     },
   });
 
-  const handleFocus = useCardFocus(cards, noteFocus, onCardFocus);
+  const handleFocus = useCardFocus(focusKey, cards, noteFocus, onCardFocus);
 
   return (
     <FocusContext.Provider value={focusKey}>
@@ -105,6 +115,7 @@ interface GridProps {
  */
 export function Grid({ cards, onSelect, onCardFocus }: GridProps) {
   const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
+    focusKey: GRID_FOCUS_KEY,
     trackChildren: true,
     saveLastFocusedChild: true,
   });
@@ -114,6 +125,7 @@ export function Grid({ cards, onSelect, onCardFocus }: GridProps) {
     items: cards,
     seed: SEED,
     overscan: GRID_OVERSCAN,
+    initialIndex: recallIndex(focusKey),
     measure: (grid, port) => {
       const card = grid.querySelector<HTMLElement>('.poster');
       if (!card) return null;
@@ -135,7 +147,7 @@ export function Grid({ cards, onSelect, onCardFocus }: GridProps) {
     },
   });
 
-  const handleFocus = useCardFocus(cards, noteFocus, onCardFocus);
+  const handleFocus = useCardFocus(focusKey, cards, noteFocus, onCardFocus);
 
   return (
     <FocusContext.Provider value={focusKey}>
@@ -161,6 +173,7 @@ export function Grid({ cards, onSelect, onCardFocus }: GridProps) {
  * change of window does not re-render the cards that stayed put.
  */
 function useCardFocus(
+  listKey: string,
   cards: LibraryCard[],
   noteFocus: (index: number) => void,
   onCardFocus?: (card: LibraryCard) => void,
@@ -173,9 +186,11 @@ function useCardFocus(
 
   return useCallback(
     (card: LibraryCard) => {
-      noteFocus(indexOf.get(cardKey(card)) ?? 0);
+      const index = indexOf.get(cardKey(card)) ?? 0;
+      noteFocus(index);
+      rememberFocus(`${listKey}:${cardKey(card)}`, { key: listKey, index });
       onCardFocus?.(card);
     },
-    [indexOf, noteFocus, onCardFocus],
+    [listKey, indexOf, noteFocus, onCardFocus],
   );
 }

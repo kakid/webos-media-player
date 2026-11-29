@@ -868,7 +868,7 @@ function AboutPane() {
     <>
       <div className="pane__head">
         <h2 className="pane__title">About &amp; reset</h2>
-        <p className="pane__hint">Vitrine</p>
+        <p className="pane__hint">Deck</p>
       </div>
 
       <Group title="This device">

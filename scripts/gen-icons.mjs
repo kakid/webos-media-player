@@ -51,22 +51,12 @@ function encodePng(width, height, rgba) {
   ]);
 }
 
-// App mark: a "vitrine" (display case) framing a play glyph, on a blue-indigo tile.
-// Shapes are sampled 4x4 per pixel so the curves stay clean at 80px.
-const STOPS = [
-  [0.0, [74, 163, 255]], // #4AA3FF
-  [0.46, [10, 132, 255]], // #0A84FF
-  [1.0, [94, 92, 230]], // #5E5CE6
-];
-
-function gradient(t) {
-  let i = 1;
-  while (i < STOPS.length - 1 && t > STOPS[i][0]) i++;
-  const [t0, c0] = STOPS[i - 1];
-  const [t1, c1] = STOPS[i];
-  const k = Math.min(Math.max((t - t0) / (t1 - t0), 0), 1);
-  return [c0[0] + (c1[0] - c0[0]) * k, c0[1] + (c1[1] - c0[1]) * k, c0[2] + (c1[2] - c0[2]) * k];
-}
+// App mark: a fanned stack of poster cards on a dark tile; the front card carries a play glyph.
+// Geometry is in unit space (the tile spans 0..1) and sampled 4x4 per pixel so edges stay clean at 80px.
+const clamp = (v, lo = 0, hi = 1) => Math.min(Math.max(v, lo), hi);
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const over = (dst, src, alpha) => mix(dst, src, clamp(alpha));
 
 /** Signed distance to a rounded rectangle: negative inside, positive outside. */
 function roundRectDistance(x, y, cx, cy, halfW, halfH, radius) {
@@ -76,29 +66,86 @@ function roundRectDistance(x, y, cx, cy, halfW, halfH, radius) {
   return outside + Math.min(Math.max(dx, dy), 0) - radius;
 }
 
+/** Signed distance to triangle abc. */
+function triangleDistance(px, py, a, b, c) {
+  const dot = (u, v) => u[0] * v[0] + u[1] * v[1];
+  const edges = [
+    [a, [b[0] - a[0], b[1] - a[1]]],
+    [b, [c[0] - b[0], c[1] - b[1]]],
+    [c, [a[0] - c[0], a[1] - c[1]]],
+  ];
+  const [, e0] = edges[0];
+  const [, e2] = edges[2];
+  const orient = Math.sign(e0[0] * e2[1] - e0[1] * e2[0]);
+  let dist = Infinity;
+  let side = Infinity;
+  for (const [p, e] of edges) {
+    const v = [px - p[0], py - p[1]];
+    const t = clamp(dot(v, e) / dot(e, e));
+    const q = [v[0] - e[0] * t, v[1] - e[1] * t];
+    dist = Math.min(dist, dot(q, q));
+    side = Math.min(side, orient * (v[0] * e[1] - v[1] * e[0]));
+  }
+  return -Math.sqrt(dist) * Math.sign(side);
+}
+
+/** Rounded play triangle of height h, optically centred on cx,cy. */
+function playDistance(x, y, cx, cy, h, radius) {
+  const w = h * 0.9;
+  const left = cx - w * 0.42;
+  const inset = radius * 1.6;
+  return (
+    triangleDistance(
+      x,
+      y,
+      [left + inset, cy - h / 2 + inset * 1.1],
+      [left + w - inset * 1.2, cy],
+      [left + inset, cy + h / 2 - inset * 1.1],
+    ) - radius
+  );
+}
+
+/** Rotates the sample point about (cx, cy) so the shape appears rotated by `deg`. */
+function rotate(x, y, cx, cy, deg) {
+  const a = (-deg * Math.PI) / 180;
+  const dx = x - cx;
+  const dy = y - cy;
+  return [cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)];
+}
+
+const TILE_RADIUS = 0.225;
+const CARD = { halfW: 0.22, halfH: 0.31, radius: 0.058, pivotY: 0.914 };
+// Back to front: [tilt in degrees, x offset, top colour, bottom colour, has play glyph].
+const CARDS = [
+  [-14, -0.023, hex('#7B5CFF'), hex('#3B2A8F'), false],
+  [14, 0.023, hex('#FF5C8A'), hex('#8F2A55'), false],
+  [0, 0, hex('#4AA3FF'), hex('#2F4BD6'), true],
+];
+
+function shade(x, y) {
+  let c = mix(hex('#1B2133'), hex('#090B12'), clamp(y * 0.9 + x * 0.1));
+  c = over(c, hex('#3A5BFF'), Math.exp(-((x - 0.5) ** 2 + (y - 0.62) ** 2) / 0.42 ** 2) * 0.35);
+
+  // Faint top-lit rim so the dark tile still reads against the dark launcher.
+  const edge = roundRectDistance(x, y, 0.5, 0.5, 0.5, 0.5, TILE_RADIUS);
+  if (edge > -0.012) c = over(c, [255, 255, 255], 0.16 * clamp(1.1 - y));
+
+  for (const [deg, dx, top, bottom, play] of CARDS) {
+    const cx = 0.5 + dx;
+    const [rx, ry] = rotate(x, y, cx, CARD.pivotY, deg);
+    const d = roundRectDistance(rx, ry, cx, 0.5, CARD.halfW, CARD.halfH, CARD.radius);
+    c = over(c, [0, 0, 0], 0.45 * Math.exp(-Math.max(d + 0.01, 0) / 0.035));
+    if (d > 0) continue;
+    const t = clamp((ry - (0.5 - CARD.halfH)) / (CARD.halfH * 2));
+    c = over(mix(top, bottom, t), [255, 255, 255], 0.18 - t * 0.27);
+    if (play && playDistance(rx, ry, cx, 0.5, 0.23, 0.021) <= 0) c = [255, 255, 255];
+  }
+  return c;
+}
+
 function drawIcon(size) {
   const px = Buffer.alloc(size * size * 4);
   const samples = 4;
-  const step = 1 / samples;
-
-  const half = size / 2;
-  const tileRadius = size * 0.225;
-
-  const frameInset = size * 0.205;
-  const frameHalf = half - frameInset;
-  const frameRadius = size * 0.125;
-  const strokeHalf = size * 0.024;
-
-  // Play triangle, optically centred (a triangle's visual centre sits left of its bbox centre).
-  const triHeight = size * 0.27;
-  const triWidth = triHeight * 0.88;
-  const triLeft = half - triWidth * 0.42;
-
-  const inTriangle = (x, y) => {
-    const lx = x - triLeft;
-    if (lx < 0 || lx > triWidth) return false;
-    return Math.abs(y - half) <= (triHeight / 2) * (1 - lx / triWidth);
-  };
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -109,24 +156,10 @@ function drawIcon(size) {
 
       for (let sy = 0; sy < samples; sy++) {
         for (let sx = 0; sx < samples; sx++) {
-          const px0 = x + (sx + 0.5) * step;
-          const py0 = y + (sy + 0.5) * step;
-          if (roundRectDistance(px0, py0, half, half, half, half, tileRadius) > 0) continue;
-
-          let [cr, cg, cb] = gradient((px0 / size) * 0.45 + (py0 / size) * 0.55);
-          // Light falls from the top-left, as on the in-app logo.
-          const lift = Math.max(0, 1 - (px0 + py0) / (size * 1.2)) * 26;
-          cr = Math.min(255, cr + lift);
-          cg = Math.min(255, cg + lift);
-          cb = Math.min(255, cb + lift);
-
-          const onFrame = Math.abs(roundRectDistance(px0, py0, half, half, frameHalf, frameHalf, frameRadius)) <= strokeHalf;
-          if (onFrame || inTriangle(px0, py0)) {
-            cr = 255;
-            cg = 255;
-            cb = 255;
-          }
-
+          const u = (x + (sx + 0.5) / samples) / size;
+          const v = (y + (sy + 0.5) / samples) / size;
+          if (roundRectDistance(u, v, 0.5, 0.5, 0.5, 0.5, TILE_RADIUS) > 0) continue;
+          const [cr, cg, cb] = shade(u, v);
           r += cr;
           g += cg;
           b += cb;

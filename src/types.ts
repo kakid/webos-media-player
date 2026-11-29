@@ -129,6 +129,8 @@ export interface LibraryCard {
   subtitle?: string;
   posterUrl?: string;
   backdropUrl?: string;
+  /** Landscape artwork (episode still or backdrop) for 16:9 cards. */
+  thumbUrl?: string;
   year?: number;
   /** ISO date (YYYY-MM-DD) when known, for date-accurate sorting. */
   releaseDate?: string;

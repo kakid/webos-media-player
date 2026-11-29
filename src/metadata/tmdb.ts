@@ -28,6 +28,12 @@ const STORED_POSTER = `${IMG}/w500/`;
 export const cardPosterUrl = (url?: string): string | undefined =>
   url?.startsWith(STORED_POSTER) ? `${IMG}/w342/${url.slice(STORED_POSTER.length)}` : url;
 
+const STORED_BACKDROP = `${IMG}/w1280/`;
+
+/** The same for backdrops on 16:9 cards, which stay well under 780px even when focused. */
+export const cardBackdropUrl = (url?: string): string | undefined =>
+  url?.startsWith(STORED_BACKDROP) ? `${IMG}/w780/${url.slice(STORED_BACKDROP.length)}` : url;
+
 export interface TmdbConfig {
   apiKey: string;
   language: string; // e.g. 'en-US', 'fr-FR'

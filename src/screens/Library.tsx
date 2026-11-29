@@ -2,7 +2,7 @@ import { FocusContext } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Grid, Shelf } from '../components/Shelf';
+import { GRID_FOCUS_KEY, Grid, Shelf, shelfFocusKey } from '../components/Shelf';
 import { LibraryFilterBar, activeFilterCount, activeFilterLabels } from '../components/FilterBar';
 import { useLibraryData } from '../library/store';
 import { facetsOf, movieCards, pruneFilter, seriesCards, unsortedCards, type LibraryData } from '../library/grouping';
@@ -29,8 +29,6 @@ export function Library({ scope }: { scope: Scope }) {
 
   const [{ sort, group, filter }, setView] = useLibraryView(scope);
 
-  const { ref, focusKey } = useFocusable({ focusKey: 'SCREEN', trackChildren: true, saveLastFocusedChild: true });
-
   const facets = useMemo(
     () => facetsOf(data, scope === 'videos' ? 'all' : scope),
     [data, scope],
@@ -55,6 +53,17 @@ export function Library({ scope }: { scope: Scope }) {
   }, [data, scope]);
 
   const grouped = useMemo(() => groupCards(cards, group, data), [cards, group, data]);
+
+  // Arriving on the screen lands on the titles, not on the Sort button above them.
+  const firstList =
+    cards.length === 0 ? undefined : group === 'none' ? GRID_FOCUS_KEY : grouped[0] && shelfFocusKey(grouped[0].label);
+
+  const { ref, focusKey } = useFocusable({
+    focusKey: 'SCREEN',
+    trackChildren: true,
+    saveLastFocusedChild: true,
+    preferredChildFocusKey: firstList,
+  });
 
   const noun = NOUNS[scope][total === 1 ? 0 : 1];
   const filtered = activeFilterCount(filter) > 0;

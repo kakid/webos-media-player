@@ -25,29 +25,55 @@ function scrollParents(element: HTMLElement): HTMLElement[] {
  * bar scrolled out of sight. Whenever the item fits inside a scrollport that is
  * parked at its start, that is the position we want instead.
  *
+ * Vertical only: items are centred inline, which already settles at the start
+ * near the head of a row. Snapping to the start there as well would undo the
+ * centring of the previous card and make a shelf lurch back, then forward
+ * again, as focus walks right off its first screenful.
+ *
+ * For the same reason, arrowing up into a shelf would leave its title above the
+ * card out of sight, so when a `head` is given its top is brought into view
+ * too. Done here rather than with `scroll-margin`, which the TV's Chromium does
+ * not apply to `scrollIntoView`.
+ *
  * Returns the corrections to apply once the browser has taken its own scroll
  * decision; measuring first means the in-flight smooth scroll cannot skew the
  * numbers we compare.
  */
-function startCorrections(element: HTMLElement): Array<() => void> {
+function startCorrections(element: HTMLElement, head?: HTMLElement | null): Array<() => void> {
   const rect = element.getBoundingClientRect();
+  const headRect = head?.getBoundingClientRect();
 
   return scrollParents(element).flatMap((parent) => {
     const box = parent.getBoundingClientRect();
     const { scrollTop, scrollLeft } = parent;
-    const toTop = scrollTop > 0 && rect.bottom - box.top + scrollTop <= parent.clientHeight;
-    const toLeft = scrollLeft > 0 && rect.right - box.left + scrollLeft <= parent.clientWidth;
-    if (!toTop && !toLeft) return [];
+    let top: number | undefined;
+    if (scrollTop > 0 && rect.bottom - box.top + scrollTop <= parent.clientHeight) {
+      top = 0;
+    } else if (headRect && head && parent.contains(head) && SCROLLABLE.test(getComputedStyle(parent).overflowY)) {
+      const headTop = headRect.top - box.top - parent.clientTop + scrollTop - HEAD_ROOM;
+      if (headTop < scrollTop - 1) top = Math.max(0, headTop);
+    }
+    if (top === undefined) return [];
     // Each scrollport here overflows on one axis only, so pinning the other
-    // axis to its (unscrolled) value cannot fight a scroll that is under way.
-    return [
-      () => parent.scrollTo({ top: toTop ? 0 : scrollTop, left: toLeft ? 0 : scrollLeft, behavior: 'smooth' }),
-    ];
+    // axis to its current value cannot fight a scroll that is under way.
+    const target = top;
+    return [() => parent.scrollTo({ top: target, left: scrollLeft, behavior: 'smooth' })];
   });
 }
 
-/** Scrolls the focused element into view inside its scroll container. */
-export function scrollIntoView(element: HTMLElement | null, block: ScrollLogicalPosition = 'nearest'): void {
+/** Space kept above a `head` brought into view by `startCorrections`. */
+const HEAD_ROOM = 24;
+
+/**
+ * Scrolls the focused element into view inside its scroll container. `head`
+ * is an enclosing element whose top should come into view with it, such as
+ * the shelf that carries a title above its cards.
+ */
+export function scrollIntoView(
+  element: HTMLElement | null,
+  block: ScrollLogicalPosition = 'nearest',
+  head?: HTMLElement | null,
+): void {
   if (!element) return;
   // Centring under the pointer would slide a different item beneath it and
   // bounce focus around, so hovering only scrolls when it has to.
@@ -55,9 +81,23 @@ export function scrollIntoView(element: HTMLElement | null, block: ScrollLogical
     element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     return;
   }
-  const corrections = startCorrections(element);
+  const corrections = startCorrections(element, head);
   element.scrollIntoView({ behavior: 'smooth', block, inline: 'center' });
   corrections.forEach((apply) => apply());
+}
+
+/** Centres an element in its scroll containers at once, as when a screen comes back. */
+export function revealInstantly(element: HTMLElement): void {
+  element.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+  // As in `startCorrections`: a card that fits with its scrollport at the start
+  // keeps the heading and the filter bar in sight instead of being centred.
+  // Inline stays centred, so the shelf sits where arrowing to the card left it.
+  for (const parent of scrollParents(element)) {
+    const rect = element.getBoundingClientRect();
+    const box = parent.getBoundingClientRect();
+    const toTop = rect.bottom - box.top + parent.scrollTop <= parent.clientHeight;
+    if (toTop) parent.scrollTo({ top: 0, left: parent.scrollLeft, behavior: 'instant' });
+  }
 }
 
 interface ButtonProps extends FocusOpts {
