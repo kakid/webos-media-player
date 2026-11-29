@@ -47,6 +47,11 @@ body,
   overflow: hidden;
 }
 
+/* Scales every px in this sheet at once; set from App (see DESIGN_WIDTH). */
+#root {
+  zoom: var(--ui-zoom, 1);
+}
+
 body {
   background: var(--bg);
   color: var(--text);
@@ -522,7 +527,9 @@ select {
   background: var(--accent);
 }
 
-/* Apple only labels the card you are looking at. */
+/* Apple only labels the card you are looking at — unless the user asked for
+   titles everywhere. The label keeps its space either way, so switching the
+   setting never reflows the wall. */
 .poster__meta {
   padding: 14px 4px 0;
   opacity: 0;
@@ -530,9 +537,15 @@ select {
   transition: opacity 200ms var(--ease), transform 200ms var(--ease);
 }
 
-.poster--focused .poster__meta {
+.poster--focused .poster__meta,
+body[data-titles='always'] .poster__meta {
   opacity: 1;
   transform: none;
+}
+
+/* With every card labelled, the focused one still stands out. */
+body[data-titles='always'] .poster:not(.poster--focused) .poster__title {
+  color: var(--text-dim);
 }
 
 .poster__title {
@@ -980,13 +993,21 @@ select {
 }
 
 .details__fact {
-  display: inline-flex;
-  align-items: center;
+  /* Not a flex container: older Chromium (the TV) leaves the separator's slot
+     out of a nested flex item's intrinsic width, so every fact came out ~34px
+     short and wrapped word by word ("2h / 35m"). */
+  display: block;
+  /* Hanging indent: a fact long enough to wrap continues under its text, not
+     under its separator — which the clip hides when the fact starts a line. */
+  padding-left: var(--fact-sep);
+  text-indent: calc(-1 * var(--fact-sep));
 }
 
 .details__fact::before {
   content: '•';
-  flex: 0 0 var(--fact-sep);
+  display: inline-block;
+  width: var(--fact-sep);
+  text-indent: 0;
   text-align: center;
   opacity: 0.4;
 }

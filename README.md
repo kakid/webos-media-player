@@ -1,4 +1,22 @@
-# Deck
+<p align="center">
+  <img src="public/largeIcon.png" width="130" height="130" alt="Deck app icon" />
+</p>
+
+<h1 align="center">Deck</h1>
+
+<p align="center">
+  <strong>Your media, on display.</strong><br />
+  Movies and shows from Jellyfin, DLNA or USB, on a remote-friendly poster wall.
+</p>
+
+<p align="center">
+  <img alt="webOS TV 22+" src="https://img.shields.io/badge/webOS%20TV-22%2B-A50034" />
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" />
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white" />
+</p>
+
+---
 
 A poster-wall media browser for LG webOS TVs, in the spirit of Nova Video Player:
 movie/series grouping, TMDB metadata, season/episode navigation and a
@@ -158,6 +176,13 @@ npm run webos:inspect   # remote Chrome DevTools against the TV
 
 `public/appinfo.json` is copied to the package root by Vite, so app metadata and
 icons live alongside the source.
+
+The launcher icons (`public/icon.png` 80×80 and `public/largeIcon.png` 130×130) are
+drawn by [scripts/gen-icons.mjs](scripts/gen-icons.mjs) without any image library:
+a fanned stack of poster cards above the "Deck" name. To change colours or layout,
+edit the constants at the top of the drawing code and run `npm run icons`. The side
+menu's logo (`BrandMark` in `src/components/TabRail.tsx`) mirrors the card stack
+as an SVG, so keep the two in sync.
 
 ---
 

@@ -51,7 +51,7 @@ function encodePng(width, height, rgba) {
   ]);
 }
 
-// App mark: a fanned stack of poster cards on a dark tile; the front card carries a play glyph.
+// App mark: a fanned stack of poster cards on a dark tile, with the "Deck" name underneath; the front card carries a play glyph.
 // Geometry is in unit space (the tile spans 0..1) and sampled 4x4 per pixel so edges stay clean at 80px.
 const clamp = (v, lo = 0, hi = 1) => Math.min(Math.max(v, lo), hi);
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -113,7 +113,74 @@ function rotate(x, y, cx, cy, deg) {
   return [cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)];
 }
 
+function segmentDistance(px, py, ax, ay, bx, by) {
+  const ex = bx - ax;
+  const ey = by - ay;
+  const t = clamp(((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey));
+  return Math.hypot(px - ax - ex * t, py - ay - ey * t);
+}
+
+/** Distance to a circular arc swept clockwise (y down) from angle a0 to a1, in degrees. */
+function arcDistance(px, py, cx, cy, r, a0, a1) {
+  const deg = (Math.atan2(py - cy, px - cx) * 180) / Math.PI;
+  const rel = (((deg - a0) % 360) + 360) % 360;
+  if (rel <= a1 - a0) return Math.abs(Math.hypot(px - cx, py - cy) - r);
+  const end = (a) => Math.hypot(px - cx - r * Math.cos((a * Math.PI) / 180), py - cy - r * Math.sin((a * Math.PI) / 180));
+  return Math.min(end(a0), end(a1));
+}
+
+// "Deck" wordmark, drawn as round-capped strokes so the generator needs no font.
+const WORD = { baseline: 0.865, capHeight: 0.122, xHeight: 0.092, halfStroke: 0.0125, gap: 0.011 };
+const WORDMARK = (() => {
+  const { baseline: base, capHeight, xHeight, halfStroke: hw, gap } = WORD;
+  const top = base - capHeight + hw;
+  const bottom = base - hw;
+  const bowl = (bottom - top) / 2;
+  const ring = (xHeight - 2 * hw) / 2;
+  const xMid = base - xHeight / 2;
+  const glyphs = [
+    // D: stem, short flats, half-round bowl.
+    [hw * 2 + 0.012 + bowl, (x) => [
+      ['seg', x + hw, top, x + hw, bottom],
+      ['seg', x + hw, top, x + hw + 0.012, top],
+      ['seg', x + hw, bottom, x + hw + 0.012, bottom],
+      ['arc', x + hw + 0.012, top + bowl, bowl, -90, 90],
+    ]],
+    // e: ring open at the lower right, with a crossbar.
+    [hw * 2 + ring * 2, (x) => [
+      ['arc', x + hw + ring, xMid, ring, 50, 360],
+      ['seg', x + hw, xMid, x + hw + ring * 2, xMid],
+    ]],
+    // c: ring open on the right; its open side needs less room.
+    [hw * 2 + ring * 2 - 0.007, (x) => [['arc', x + hw + ring, xMid, ring, 50, 310]]],
+    // k: stem, arm and leg.
+    [hw * 2 + 0.054, (x) => [
+      ['seg', x + hw, top, x + hw, bottom],
+      ['seg', x + hw + 0.004, base - xHeight * 0.42, x + hw + 0.052, base - xHeight + hw],
+      ['seg', x + hw + 0.02, base - xHeight * 0.5, x + hw + 0.054, bottom],
+    ]],
+  ];
+  const width = glyphs.reduce((sum, [w]) => sum + w, 0) + gap * (glyphs.length - 1);
+  let x = 0.5 - width / 2;
+  const strokes = [];
+  for (const [w, build] of glyphs) {
+    strokes.push(...build(x));
+    x += w + gap;
+  }
+  return strokes;
+})();
+
+function wordmarkDistance(x, y) {
+  let d = Infinity;
+  for (const [kind, ...p] of WORDMARK) {
+    d = Math.min(d, kind === 'seg' ? segmentDistance(x, y, ...p) : arcDistance(x, y, ...p));
+  }
+  return d - WORD.halfStroke;
+}
+
 const TILE_RADIUS = 0.225;
+// The card stack is drawn in its own 0..1 space, then scaled down and lifted to leave room for the name.
+const STACK = { scale: 0.7, centerY: 0.36 };
 const CARD = { halfW: 0.22, halfH: 0.31, radius: 0.058, pivotY: 0.914 };
 // Back to front: [tilt in degrees, x offset, top colour, bottom colour, has play glyph].
 const CARDS = [
@@ -130,9 +197,11 @@ function shade(x, y) {
   const edge = roundRectDistance(x, y, 0.5, 0.5, 0.5, 0.5, TILE_RADIUS);
   if (edge > -0.012) c = over(c, [255, 255, 255], 0.16 * clamp(1.1 - y));
 
+  const sx = 0.5 + (x - 0.5) / STACK.scale;
+  const sy = 0.5 + (y - STACK.centerY) / STACK.scale;
   for (const [deg, dx, top, bottom, play] of CARDS) {
     const cx = 0.5 + dx;
-    const [rx, ry] = rotate(x, y, cx, CARD.pivotY, deg);
+    const [rx, ry] = rotate(sx, sy, cx, CARD.pivotY, deg);
     const d = roundRectDistance(rx, ry, cx, 0.5, CARD.halfW, CARD.halfH, CARD.radius);
     c = over(c, [0, 0, 0], 0.45 * Math.exp(-Math.max(d + 0.01, 0) / 0.035));
     if (d > 0) continue;
@@ -140,6 +209,7 @@ function shade(x, y) {
     c = over(mix(top, bottom, t), [255, 255, 255], 0.18 - t * 0.27);
     if (play && playDistance(rx, ry, cx, 0.5, 0.23, 0.021) <= 0) c = [255, 255, 255];
   }
+  if (wordmarkDistance(x, y) <= 0) c = [255, 255, 255];
   return c;
 }
 

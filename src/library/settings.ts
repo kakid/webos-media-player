@@ -22,6 +22,10 @@ export interface Settings {
   /** Treat a title as finished past this fraction of its duration. */
   finishedThreshold: number;
   posterSize: 'small' | 'medium' | 'large';
+  /** Overall size of the interface, on top of fitting it to the screen width. */
+  uiScale: 'compact' | 'standard' | 'large';
+  /** Keep the title and year under every poster, not just the focused one. */
+  alwaysShowTitles: boolean;
   showBackdrops: boolean;
   /** Print the source file name on details screens and episode rows. */
   showFileNames: boolean;
@@ -35,6 +39,8 @@ const DEFAULTS: Settings = {
   seekStepSec: 10,
   finishedThreshold: 0.92,
   posterSize: 'medium',
+  uiScale: 'standard',
+  alwaysShowTitles: false,
   showBackdrops: true,
   showFileNames: false,
 };
@@ -89,6 +95,8 @@ function persist(state: Settings): void {
     seekStepSec,
     finishedThreshold,
     posterSize,
+    uiScale,
+    alwaysShowTitles,
     showBackdrops,
     showFileNames,
   } = state;
@@ -103,6 +111,8 @@ function persist(state: Settings): void {
         seekStepSec,
         finishedThreshold,
         posterSize,
+        uiScale,
+        alwaysShowTitles,
         showBackdrops,
         showFileNames,
       }),

@@ -789,6 +789,18 @@ function AppearancePane() {
       </div>
 
       <Group
+        title="Interface size"
+        hint="Text, buttons and posters together. Standard fits the screen; Compact shows more at once."
+      >
+        <ChipRow
+          values={['compact', 'standard', 'large'] as const}
+          current={settings.uiScale}
+          onPick={(uiScale) => settings.update({ uiScale })}
+          render={(scale) => scale[0].toUpperCase() + scale.slice(1)}
+        />
+      </Group>
+
+      <Group
         title="Poster size"
         hint="Bigger posters read better from a distance; smaller ones fit more on screen."
       >
@@ -797,6 +809,18 @@ function AppearancePane() {
           current={settings.posterSize}
           onPick={(posterSize) => settings.update({ posterSize })}
           render={(size) => size[0].toUpperCase() + size.slice(1)}
+        />
+      </Group>
+
+      <Group
+        title="Titles"
+        hint="Off, a poster is labelled only while it has focus — the artwork does the talking."
+      >
+        <Toggle
+          label="Always show title and year under posters"
+          hint="Handy when posters look alike or carry no readable title."
+          value={settings.alwaysShowTitles}
+          onChange={(alwaysShowTitles) => settings.update({ alwaysShowTitles })}
         />
       </Group>
 

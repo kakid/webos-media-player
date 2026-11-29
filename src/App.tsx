@@ -3,7 +3,7 @@ import {
   GetBoundingClientRectAdapter,
   init,
 } from '@noriginmedia/norigin-spatial-navigation';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { HashRouter, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { TabRail } from './components/TabRail';
 import { focusScreen, revealRemembered, takeScreenFocusRequest } from './components/focusMemory';
@@ -35,13 +35,39 @@ initRelaunch();
 /** Screens the tab rail switches between; they replace each other in history. */
 const TAB_PATHS = ['/movies', '/series', '/videos', '/search', '/settings'] as const;
 
+/**
+ * Every size in the stylesheet is in px, tuned in a ~1680px-wide browser. A TV
+ * page is 1920px wide (appinfo `resolution`), so the same px came out ~13%
+ * smaller there relative to the screen. Wider viewports therefore zoom the UI
+ * up to keep those proportions; narrower ones are left alone.
+ */
+const DESIGN_WIDTH = 1680;
+const UI_SCALE = { compact: 0.875, standard: 1, large: 1.15 } as const;
+
+function useUiZoom(scale: keyof typeof UI_SCALE): void {
+  useLayoutEffect(() => {
+    const apply = () => {
+      const fit = Math.max(1, window.innerWidth / DESIGN_WIDTH);
+      const zoom = Math.round(fit * UI_SCALE[scale] * 1000) / 1000;
+      document.documentElement.style.setProperty('--ui-zoom', String(zoom));
+    };
+    apply();
+    window.addEventListener('resize', apply);
+    return () => window.removeEventListener('resize', apply);
+  }, [scale]);
+}
+
 function Shell() {
   const navigate = useNavigate();
   const { pathname, key: locationKey } = useLocation();
   const reload = useLibrary((state) => state.reload);
   const posterSize = useSettings((state) => state.posterSize);
+  const alwaysShowTitles = useSettings((state) => state.alwaysShowTitles);
+  const uiScale = useSettings((state) => state.uiScale);
 
   const inPlayer = pathname.startsWith('/play/');
+
+  useUiZoom(uiScale);
 
   useEffect(() => {
     void reload();
@@ -50,6 +76,10 @@ function Shell() {
   useEffect(() => {
     document.body.dataset.poster = posterSize;
   }, [posterSize]);
+
+  useEffect(() => {
+    document.body.dataset.titles = alwaysShowTitles ? 'always' : 'focus';
+  }, [alwaysShowTitles]);
 
   // Overlays and the player claim Back themselves (platform/back); otherwise
   // Back goes up a level.
