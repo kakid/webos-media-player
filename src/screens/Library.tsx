@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Grid, Shelf } from '../components/Shelf';
 import { LibraryFilterBar, activeFilterCount, activeFilterLabels } from '../components/FilterBar';
-import { useLibrary } from '../library/store';
-import { facetsOf, movieCards, pruneFilter, seriesCards, unsortedCards } from '../library/grouping';
+import { useLibraryData } from '../library/store';
+import { facetsOf, movieCards, pruneFilter, seriesCards, unsortedCards, type LibraryData } from '../library/grouping';
 import { useLibraryView } from '../library/view';
 import type { GroupBy, LibraryCard } from '../types';
 
@@ -25,7 +25,7 @@ const NOUNS: Record<Scope, [one: string, many: string]> = {
 
 export function Library({ scope }: { scope: Scope }) {
   const navigate = useNavigate();
-  const data = useLibrary();
+  const data = useLibraryData();
 
   const [{ sort, group, filter }, setView] = useLibraryView(scope);
 
@@ -114,7 +114,7 @@ const UNKNOWN_YEAR = 'Unknown year';
 function groupCards(
   cards: LibraryCard[],
   group: GroupBy,
-  data: ReturnType<typeof useLibrary.getState>,
+  data: LibraryData,
 ): Array<{ label: string; cards: LibraryCard[] }> {
   if (group === 'none') return [];
 

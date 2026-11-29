@@ -1,18 +1,29 @@
 import { FocusContext } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Shelf } from '../components/Shelf';
 import { Button } from '../components/ui';
-import { useLibrary } from '../library/store';
+import { useLibraryData } from '../library/store';
 import { useIndexer } from '../library/indexer';
 import { useSettings } from '../library/settings';
 import { collections, continueWatching, movieCards, recentlyAdded, seriesCards } from '../library/grouping';
 import type { LibraryCard } from '../types';
 
+const BACKDROP_DELAY_MS = 300;
+
+function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return settled;
+}
+
 export function Home() {
   const navigate = useNavigate();
-  const data = useLibrary();
+  const data = useLibraryData();
   const run = useIndexer((state) => state.run);
   const sources = useSettings((state) => state.sources);
   const showBackdrops = useSettings((state) => state.showBackdrops);
@@ -27,9 +38,15 @@ export function Home() {
       movies: movieCards(data, {}, 'title').slice(0, 30),
       series: seriesCards(data, {}, 'title').slice(0, 30),
       collections: collections(data).slice(0, 4),
+      movieCount: movieCards(data).length,
+      seriesCount: seriesCards(data).length,
     }),
     [data],
   );
+
+  // Every arrow press focuses a new card; only the one the user settles on is
+  // worth fetching and decoding a full-screen backdrop for.
+  const backdropUrl = useDebouncedValue(hero?.backdropUrl, BACKDROP_DELAY_MS);
 
   const open = useCallback(
     (card: LibraryCard) => {
@@ -47,8 +64,8 @@ export function Home() {
       <div className="screen">
         {showBackdrops && (
           <div
-            className={['hero-bg', hero?.backdropUrl ? 'hero-bg--on' : ''].filter(Boolean).join(' ')}
-            style={hero?.backdropUrl ? { backgroundImage: `url(${hero.backdropUrl})` } : undefined}
+            className={['hero-bg', backdropUrl ? 'hero-bg--on' : ''].filter(Boolean).join(' ')}
+            style={backdropUrl ? { backgroundImage: `url("${encodeURI(backdropUrl)}")` } : undefined}
           />
         )}
 
@@ -57,7 +74,7 @@ export function Home() {
           <p className="screen__subtitle">
             {hero
               ? [hero.year, hero.subtitle].filter(Boolean).join(' · ')
-              : `${data.videos.length} files · ${movieCards(data).length} movies · ${seriesCards(data).length} shows`}
+              : `${data.videos.length} files · ${shelves.movieCount} movies · ${shelves.seriesCount} shows`}
           </p>
 
           {isEmpty && (

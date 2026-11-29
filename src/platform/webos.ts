@@ -161,3 +161,12 @@ export async function keepScreenOn(enabled: boolean): Promise<void> {
 export function closeApp(): void {
   if (isWebOS()) window.close();
 }
+
+/**
+ * appinfo.json declares `handlesRelaunch`, so launching the app again while it
+ * runs in the background arrives here instead of restarting it; without
+ * `activate()` it would stay hidden behind the launcher.
+ */
+export function initRelaunch(): void {
+  document.addEventListener('webOSRelaunch', () => window.PalmSystem?.activate?.());
+}

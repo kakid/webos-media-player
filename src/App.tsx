@@ -6,7 +6,7 @@ import {
   setFocus,
 } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect } from 'react';
-import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { HashRouter, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { TabRail } from './components/TabRail';
 import { Home } from './screens/Home';
 import { Library } from './screens/Library';
@@ -19,7 +19,7 @@ import { useSettings } from './library/settings';
 import { initVirtualKeyboard } from './platform/keyboard';
 import { backDestination, initBackKey, setBackFallback } from './platform/back';
 import { initPointerInput } from './platform/pointer';
-import { closeApp } from './platform/webos';
+import { closeApp, initRelaunch } from './platform/webos';
 
 init({
   // Shelves scroll constantly, so layouts must be measured on demand.
@@ -31,6 +31,7 @@ init({
 initPointerInput();
 initVirtualKeyboard();
 initBackKey();
+initRelaunch();
 
 /** Screens the tab rail switches between; they replace each other in history. */
 const TAB_PATHS = ['/movies', '/series', '/videos', '/search', '/settings'] as const;
@@ -94,11 +95,21 @@ function Shell() {
           <Route path="/settings" element={<Settings />} />
           <Route path="/movie/:id" element={<MovieDetails />} />
           <Route path="/series/:id" element={<SeriesDetails />} />
-          <Route path="/play/:id" element={<Player />} />
+          <Route path="/play/:id" element={<PlayerRoute />} />
         </Routes>
       </main>
     </div>
   );
+}
+
+/**
+ * "Up next" replaces /play/a with /play/b, which React would otherwise treat
+ * as the same Player and carry over the previous episode's source, error and
+ * position. A key per video starts each one afresh.
+ */
+function PlayerRoute() {
+  const { id = '' } = useParams();
+  return <Player key={id} />;
 }
 
 export function App() {

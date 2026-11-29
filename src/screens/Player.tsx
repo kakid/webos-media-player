@@ -9,8 +9,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button, Option } from '../components/ui';
 import { useLibrary } from '../library/store';
+import { useShallow } from 'zustand/react/shallow';
 import { useSettings } from '../library/settings';
-import { episodesOf, pad } from '../library/grouping';
+import { episodesOf, pad, type LibraryData } from '../library/grouping';
 import { adapterFor } from '../sources/registry';
 import { keepScreenOn } from '../platform/webos';
 import { RemoteKey } from '../platform/keys';
@@ -41,12 +42,20 @@ export function Player() {
   const navigate = useNavigate();
 
   const videoRef = useRef<HTMLVideoElement>(null);
-  const data = useLibrary();
+  // Progress is deliberately left out: it is written every few seconds during
+  // playback and would re-render the player each time.
+  const data = useLibrary(
+    useShallow((state) => ({ videos: state.videos, movies: state.movies, series: state.series })),
+  );
   const recordProgress = useLibrary((state) => state.recordProgress);
   const seekStep = useSettings((state) => state.seekStepSec);
 
   const videoId = decodeURIComponent(id);
   const record = useMemo(() => data.videos.find((v) => v.id === videoId), [data.videos, videoId]);
+  // Read once: the player is keyed per video, and the saved position changes under it while it plays.
+  const [resumeMs] = useState(() =>
+    params.get('resume') === '1' ? (useLibrary.getState().progress.get(videoId)?.positionMs ?? 0) : 0,
+  );
 
   const [src, setSrc] = useState<string>();
   const [error, setError] = useState<string>();
@@ -60,6 +69,8 @@ export function Player() {
 
   const hideTimer = useRef<number | undefined>(undefined);
   const seekTimer = useRef<number | undefined>(undefined);
+  /** Seconds queued by repeated arrow presses; state only mirrors it for display. */
+  const queuedSeek = useRef(0);
   const lastSave = useRef(0);
 
   const upNext = useMemo(() => {
@@ -125,13 +136,33 @@ export function Player() {
 
   // --- Progress persistence ---------------------------------------------
 
-  const persist = useCallback(() => {
-    const element = videoRef.current;
-    if (!record || !element || !element.duration) return;
-    void recordProgress(record, element.currentTime * 1000, element.duration * 1000);
-  }, [record, recordProgress]);
+  const saveFrom = useCallback(
+    (element: HTMLVideoElement | null) => {
+      if (!record || !element || !element.duration) return;
+      void recordProgress(record, element.currentTime * 1000, element.duration * 1000);
+    },
+    [record, recordProgress],
+  );
 
-  useEffect(() => () => persist(), [persist]);
+  const persist = useCallback(() => saveFrom(videoRef.current), [saveFrom]);
+
+  // React detaches refs before effect cleanups run, so keep the element to
+  // save from when the player unmounts.
+  useEffect(() => {
+    const element = videoRef.current;
+    return () => saveFrom(element);
+  }, [saveFrom]);
+
+  // Home, input switching or another app hides the player: stop and save.
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (!document.hidden) return;
+      videoRef.current?.pause();
+      persist();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [persist]);
 
   // --- Playback controls -------------------------------------------------
 
@@ -145,17 +176,18 @@ export function Player() {
 
   const commitSeek = useCallback(() => {
     const element = videoRef.current;
-    setPendingSeek((offset) => {
-      if (element && offset !== null && element.duration) {
-        element.currentTime = clamp(element.currentTime + offset, 0, element.duration - 1);
-      }
-      return null;
-    });
+    const offset = queuedSeek.current;
+    queuedSeek.current = 0;
+    setPendingSeek(null);
+    if (element && offset !== 0 && element.duration) {
+      element.currentTime = clamp(element.currentTime + offset, 0, element.duration - 1);
+    }
   }, []);
 
   const nudge = useCallback(
     (seconds: number) => {
-      setPendingSeek((offset) => (offset ?? 0) + seconds);
+      queuedSeek.current += seconds;
+      setPendingSeek(queuedSeek.current);
       bumpOsd();
       window.clearTimeout(seekTimer.current);
       seekTimer.current = window.setTimeout(commitSeek, 600);
@@ -174,6 +206,7 @@ export function Player() {
       const element = videoRef.current;
       if (!element?.duration) return;
       window.clearTimeout(seekTimer.current);
+      queuedSeek.current = 0;
       setPendingSeek(null);
       element.currentTime = clamp(ratio, 0, 1) * element.duration;
       bumpOsd();
@@ -244,7 +277,6 @@ export function Player() {
 
   if (!record) return <div className="empty">This file is no longer in the library.</div>;
 
-  const resumeMs = params.get('resume') === '1' ? (data.progress.get(record.id)?.positionMs ?? 0) : 0;
   const displayPosition = position + (pendingSeek ?? 0) * 1000;
   const percent = duration ? clamp((displayPosition / duration) * 100, 0, 100) : 0;
 
@@ -370,7 +402,7 @@ function clamp(value: number, min: number, max: number): number {
 
 function describe(
   record: VideoRecord | undefined,
-  data: ReturnType<typeof useLibrary.getState>,
+  data: Pick<LibraryData, 'movies' | 'series'>,
 ): { primary: string; secondary?: string } {
   if (!record) return { primary: '' };
   if (record.kind === 'episode' && record.seriesId) {

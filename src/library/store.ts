@@ -1,6 +1,7 @@
 /** In-memory mirror of the library, kept in sync with IndexedDB. */
 
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import type { MovieRecord, ProgressRecord, SeriesRecord, VideoRecord } from '../types';
 import {
   allMovies,
@@ -99,3 +100,19 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     set({ progress });
   },
 }));
+
+/**
+ * The library contents without the actions, re-rendering only when one of them
+ * changes. Reading the whole store would also re-render on unrelated updates.
+ */
+export function useLibraryData() {
+  return useLibrary(
+    useShallow((state) => ({
+      loaded: state.loaded,
+      videos: state.videos,
+      movies: state.movies,
+      series: state.series,
+      progress: state.progress,
+    })),
+  );
+}

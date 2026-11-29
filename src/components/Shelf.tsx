@@ -1,6 +1,6 @@
 import { FocusContext } from '@noriginmedia/norigin-spatial-navigation';
 import { useFocusable } from '../platform/focus';
-import { useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import type { LibraryCard } from '../types';
 import { Poster } from './Poster';
 import { px, useVirtualWindow } from './virtual';
@@ -26,12 +26,16 @@ interface ShelfProps {
   wide?: boolean;
 }
 
-export function Shelf(props: ShelfProps) {
+/**
+ * Memoised: Home re-renders on every focus move to update its hero, and each
+ * shelf that re-rendered would re-measure its layout on that arrow press.
+ */
+export const Shelf = memo(function Shelf(props: ShelfProps) {
   // Returning null after useFocusable would register a focusable with no node,
   // which breaks navigation, so bail out before the hook runs.
   if (props.cards.length === 0) return null;
   return <ShelfTrack {...props} />;
-}
+});
 
 function ShelfTrack({ title, cards, onSelect, onCardFocus, wide }: ShelfProps) {
   const { ref, focusKey } = useFocusable<object, HTMLDivElement>({

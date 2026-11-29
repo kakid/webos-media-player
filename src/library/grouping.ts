@@ -264,7 +264,7 @@ export function videoCard(data: LibraryData, video: VideoRecord): LibraryCard {
 
 export const pad = (value?: number) => String(value ?? 0).padStart(2, '0');
 
-export function episodesOf(data: LibraryData, seriesId: string, seasonNumber?: number): VideoRecord[] {
+export function episodesOf(data: Pick<LibraryData, 'videos'>, seriesId: string, seasonNumber?: number): VideoRecord[] {
   return data.videos
     .filter((v) => v.seriesId === seriesId && (seasonNumber === undefined || v.seasonNumber === seasonNumber))
     .sort(

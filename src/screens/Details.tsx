@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Chip, scrollIntoView } from '../components/ui';
 import { FixMatch } from '../components/FixMatch';
-import { useLibrary } from '../library/store';
+import { useLibrary, useLibraryData } from '../library/store';
 import { useSettings } from '../library/settings';
 import { matchDoubt } from '../library/match';
 import { episodesOf, filesOfMovie, nextEpisode, pad, seasonNumbersOf } from '../library/grouping';
@@ -108,7 +108,7 @@ export function MovieDetails() {
 
 function MovieDetailsView({ movie }: { movie: MovieRecord }) {
   const navigate = useNavigate();
-  const data = useLibrary();
+  const data = useLibraryData();
   const markWatched = useLibrary((state) => state.markWatched);
   const showFileNames = useSettings((state) => state.showFileNames);
 
@@ -303,7 +303,7 @@ export function SeriesDetails() {
 
 function SeriesDetailsView({ show }: { show: SeriesRecord }) {
   const navigate = useNavigate();
-  const data = useLibrary();
+  const data = useLibraryData();
   const seriesId = show.id;
   const showFileNames = useSettings((state) => state.showFileNames);
 

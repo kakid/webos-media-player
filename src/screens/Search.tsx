@@ -4,13 +4,13 @@ import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Grid } from '../components/Shelf';
 import { Field } from '../components/ui';
-import { useLibrary } from '../library/store';
+import { useLibraryData } from '../library/store';
 import { movieCards, seriesCards, unsortedCards } from '../library/grouping';
 import type { LibraryCard } from '../types';
 
 export function Search() {
   const navigate = useNavigate();
-  const data = useLibrary();
+  const data = useLibraryData();
   const [query, setQuery] = useState('');
 
   const { ref, focusKey } = useFocusable({ focusKey: 'SCREEN', trackChildren: true, saveLastFocusedChild: true });
