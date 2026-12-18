@@ -128,6 +128,14 @@ VITE_TMDB_API_KEY=your_key_here
 It is compiled into the bundle, so treat it as public: use a key you are willing to
 rotate, and never commit `.env`.
 
+### Continuous integration
+
+[.github/workflows/build.yml](.github/workflows/build.yml) type-checks, tests and
+builds every push and pull request, then packages the `.ipk` with `ares-package` and
+uploads it as the `deck-ipk` workflow artifact, ready to sideload. To bake a TMDB key
+into that package, add it as the `TMDB_API_KEY` repository secret; without it (and on
+pull requests from forks) the build has no key.
+
 ### Demo site (GitHub Pages)
 
 The [live demo](https://kakid.github.io/webos-media-player/) is the real app plus a

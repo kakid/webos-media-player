@@ -1,0 +1,51 @@
+# Type-checks, tests and builds every push and pull request, then packages the
+# webOS .ipk and uploads it as a workflow artifact you can sideload on a TV.
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR supersedes the running build.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - run: npm test
+
+      # The TMDB key is compiled into the bundle (see README). It comes from the
+      # optional TMDB_API_KEY repository secret and is empty when the secret is
+      # unset, including on pull requests from forks.
+      - run: npm run build
+        env:
+          VITE_TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+
+      # ares-package is only needed here, so it stays out of package.json.
+      - run: npm install -g @webos-tools/cli
+
+      - run: ares-package dist -o out --no-minify
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deck-ipk
+          path: out/*.ipk
+          if-no-files-found: error
